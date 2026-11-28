@@ -4,6 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>MathSprout — Spaced-Repetition Times Tables</title>
+  <!-- Home-screen app (Android and iOS): opens full screen, without the browser's address bar.
+       No service worker, so nothing is cached beyond the browser's normal HTTP caching. -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#020617" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="MathSprout" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <!-- All CSS and fonts are inlined, so the page works offline and when opened as a file.
        Fonts: Fredoka and Plus Jakarta Sans, Latin subset (SIL Open Font License 1.1). -->
   <style>
@@ -510,6 +520,9 @@
     }
     .flex {
       display: flex;
+    }
+    .table {
+      display: table;
     }
     .grid {
       display: grid;
@@ -1708,16 +1721,16 @@
         <div class="grid grid-cols-1 gap-3">
           <button id="select-easy-btn" aria-pressed="true" class="text-left p-4 rounded-2xl border-2 border-indigo-500 bg-indigo-500/10 transition">
             <div class="flex items-center justify-between">
-              <span class="font-display font-bold text-base text-white">🌱 Easy Mode (1 through 9)</span>
+              <span id="easy-title" class="font-display font-bold text-base text-white">🌱 Easy Mode (1 through 9)</span>
               <span id="easy-check" class="text-indigo-400 font-bold text-sm">Active</span>
             </div>
-            <p class="text-xs text-slate-300 mt-1">Core single-digit multiplication facts (81 facts). Ideal for building instant recall fluency.</p>
+            <p class="text-xs text-slate-300 mt-1">Core single-digit multiplication facts (<span id="easy-count">81</span> facts). Ideal for building instant recall fluency.</p>
           </button>
 
           <div id="hard-mode-card" class="p-4 rounded-2xl border-2 border-slate-800 bg-slate-950/60 transition">
             <button id="select-hard-btn" aria-pressed="false" class="w-full text-left">
               <div class="flex items-center justify-between">
-                <span class="font-display font-bold text-base text-white">🚀 Hard Mode (1 through N)</span>
+                <span id="hard-title" class="font-display font-bold text-base text-white">🚀 Hard Mode (1 through N)</span>
                 <span id="hard-check" class="hidden text-purple-400 font-bold text-sm">Active</span>
               </div>
               <p class="text-xs text-slate-300 mt-1">Go past 9 × 9, up to the 10, 11 or 12 times tables (12 × 12 is the classic set).</p>
@@ -1741,6 +1754,19 @@
               </div>
             </div>
           </div>
+        </div>
+
+        <!-- Start at: the smallest factor practised, in both modes (state.minN) -->
+        <div class="p-4 rounded-2xl border-2 border-slate-800 bg-slate-950/60">
+          <div class="flex items-center justify-between">
+            <span id="minn-label" class="font-display font-bold text-base text-white">🔢 Start at</span>
+            <div class="flex items-center gap-2">
+              <button id="minn-minus" aria-label="Start at a smaller times table" class="w-7 h-7 rounded-lg bg-slate-800 text-white font-bold flex items-center justify-center active:scale-95 disabled:opacity-40">-</button>
+              <span id="minn-value" aria-live="polite" class="font-display font-bold text-lg text-emerald-300 w-8 text-center">1</span>
+              <button id="minn-plus" aria-label="Start at a bigger times table" class="w-7 h-7 rounded-lg bg-slate-800 text-white font-bold flex items-center justify-center active:scale-95 disabled:opacity-40">+</button>
+            </div>
+          </div>
+          <p id="minn-text" class="text-xs text-slate-300 mt-1">Skip the easiest times tables. At 2 the ×1 facts are left out, at 3 the ×2 facts too. Progress on skipped facts is kept.</p>
         </div>
 
         <!-- Daily goal: Learn answers per day before today's practice is done (state.dailyTarget) -->
@@ -1842,7 +1868,7 @@
     </button>
     <button data-tab="settings" class="nav-tab flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 font-semibold transition">
       <span class="text-base">⚙️</span>
-      <span class="text-[11px] mt-0.5">Modes (1–N)</span>
+      <span id="nav-modes-label" class="text-[11px] mt-0.5">Modes (1–N)</span>
     </button>
   </nav>
 
@@ -1881,6 +1907,9 @@
       // Hard Mode stops at 12 × 12: above it the split-10 hint gives the answer away, and larger
       // products are worked out rather than recalled. Saves with a bigger N load as 12.
       N_MIN: 10, N_MAX: 12, N_DEFAULT: 12,
+      // Smallest factor practised, in both modes (a grown-up setting: Modes → Start at, saved as
+      // state.minN). 2 leaves out the ×1 facts, 3 also the ×2 facts. Facts below it stay in the save.
+      MIN_FACTOR: { DEFAULT: 1, MIN: 1, MAX: 5 },
     };
     /* CONFIG:END */
 
@@ -1908,7 +1937,7 @@
       function createEmptyState() {
         return {
           schemaVersion: CONFIG.SCHEMA_VERSION, tier: 'learn', mode: 'easy', customN: CONFIG.N_DEFAULT,
-          soundOn: true, dailyTarget: CONFIG.DAILY_TARGET.DEFAULT,
+          soundOn: true, dailyTarget: CONFIG.DAILY_TARGET.DEFAULT, minN: CONFIG.MIN_FACTOR.DEFAULT,
           dayStreak: 0, lastPracticeDate: '', learnTurn: 0, sprintTurn: 0,
           sprintBest: null,   // best Sprint round so far: { correct, avgMs } (avgMs = mean time of its right answers)
           today: emptyToday(''), facts: {},
@@ -1981,6 +2010,8 @@
         if (typeof raw.soundOn === 'boolean') s.soundOn = raw.soundOn;
         const G = CONFIG.DAILY_TARGET;
         s.dailyTarget = intIn(raw.dailyTarget, G.MIN, G.MAX, G.DEFAULT);
+        const M = CONFIG.MIN_FACTOR;
+        s.minN = intIn(raw.minN, M.MIN, M.MAX, M.DEFAULT);
         s.learnTurn = nonNeg(v3 ? raw.learnTurn : raw.turnCounter);
         s.sprintTurn = nonNeg(v3 ? raw.sprintTurn : raw.sprintTurnCounter);
 
@@ -2135,10 +2166,12 @@
         return { outcome, fact: f, boosted };
       }
 
+      // Every fact from minFactor(state) up to max, both ways round.
       function allInRange(state, max) {
         const out = [];
-        for (let a = 1; a <= max; a++) {
-          for (let b = 1; b <= max; b++) out.push({ a, b, fact: getFact(state, a, b) });
+        const lo = Math.min(minFactor(state), max);
+        for (let a = lo; a <= max; a++) {
+          for (let b = lo; b <= max; b++) out.push({ a, b, fact: getFact(state, a, b) });
         }
         return out;
       }
@@ -2222,6 +2255,10 @@
       function dailyTarget(state) {
         const G = CONFIG.DAILY_TARGET;
         return intIn(state.dailyTarget, G.MIN, G.MAX, G.DEFAULT);
+      }
+      function minFactor(state) {
+        const M = CONFIG.MIN_FACTOR;
+        return intIn(state.minN, M.MIN, M.MAX, M.DEFAULT);
       }
 
       // ---------- Sprint tier ----------
@@ -2423,7 +2460,7 @@
       return {
         createEmptyState, migrate, rollToday, getFact, isDue, selectNextFact, applyLearnAnswer,
         sprintUnlocked, selectNextSprintFact, applySprintAnswer, getHint, masteryCounts, localDateKey, factKey,
-        localMidnightPlusDays, currentDayStreak, introRank, dailyTarget,
+        localMidnightPlusDays, currentDayStreak, introRank, dailyTarget, minFactor,
         newSprintRound, recordSprintRound, finishSprintRound, learnStage, sprintStage,
         exportSave, importSave,
       };
@@ -2704,6 +2741,7 @@
     }
 
     const getMax = () => (state.mode === 'easy' ? 9 : state.customN);
+    const getMin = () => Engine.minFactor(state);
     const productOf = (q) => q.a * q.b;
 
     // ---------- scheduling ----------
@@ -3187,7 +3225,7 @@
       const c = Engine.masteryCounts(state, max, appNow());
       const days = Engine.currentDayStreak(state, appNow());
       $('streak-display').textContent = days;
-      $('streak-unit').textContent = days === 1 ? 'day' : 'days';      $('mode-badge').textContent = state.mode === 'easy' ? 'Easy (1–9)' : `Hard (1–${state.customN})`;
+      $('streak-unit').textContent = days === 1 ? 'day' : 'days';      $('mode-badge').textContent = `${state.mode === 'easy' ? 'Easy' : 'Hard'} (${getMin()}–${max})`;
 
       const learnBtn = $('tier-learn-btn');
       const sprintBtn = $('tier-sprint-btn');
@@ -3521,7 +3559,8 @@
 
     function renderHeatmap() {
       const max = getMax();
-      $('heatmap-range-label').textContent = `1×1 to ${max}×${max}`;
+      const min = getMin();
+      $('heatmap-range-label').textContent = `${min}×${min} to ${max}×${max}`;
       const sprintMap = ui.heatmapTier === 'sprint';
       $('hm-tier-learn').className = sprintMap
         ? 'py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition'
@@ -3538,25 +3577,25 @@
 
       const grid = $('heatmap-grid');
       grid.innerHTML = '';
-      grid.style.gridTemplateColumns = `repeat(${max + 1}, minmax(26px, 1fr))`;
+      grid.style.gridTemplateColumns = `repeat(${max - min + 2}, minmax(26px, 1fr))`;
       const head = 'hm-sticky aspect-square flex items-center justify-center text-[11px] font-display font-bold text-slate-400';
 
       const corner = document.createElement('div');
       corner.className = 'hm-sticky hm-corner aspect-square flex items-center justify-center text-[10px] font-bold text-slate-500';
       corner.textContent = '×';
       grid.appendChild(corner);
-      for (let col = 1; col <= max; col++) {
+      for (let col = min; col <= max; col++) {
         const th = document.createElement('div');
         th.className = `${head} hm-top`;
         th.textContent = col;
         grid.appendChild(th);
       }
-      for (let row = 1; row <= max; row++) {
+      for (let row = min; row <= max; row++) {
         const rh = document.createElement('div');
         rh.className = `${head} hm-left`;
         rh.textContent = row;
         grid.appendChild(rh);
-        for (let col = 1; col <= max; col++) {
+        for (let col = min; col <= max; col++) {
           const look = cellLook(Engine.getFact(state, row, col), sprintMap);
           const cell = document.createElement('button');
           cell.className = `aspect-square rounded-md border text-[10px] font-bold flex items-center justify-center transition active:scale-90 ${look.cls}`;
@@ -3647,6 +3686,14 @@
       $('goal-value').textContent = goal;
       $('goal-minus').disabled = goal <= G.MIN;
       $('goal-plus').disabled = goal >= G.MAX;
+      const lo = Engine.minFactor(state), M = CONFIG.MIN_FACTOR;
+      $('minn-value').textContent = lo;
+      $('minn-minus').disabled = lo <= M.MIN;
+      $('minn-plus').disabled = lo >= M.MAX;
+      $('easy-title').textContent = `🌱 Easy Mode (${lo} through 9)`;
+      $('hard-title').textContent = `🚀 Hard Mode (${lo} through N)`;
+      $('easy-count').textContent = (10 - lo) ** 2;
+      $('nav-modes-label').textContent = `Modes (${lo}–N)`;
       renderHeader();
     }
 
@@ -3883,6 +3930,15 @@
         syncSettingsUI();
       };
       $('goal-minus').addEventListener('click', () => updateGoal(-1));
+      // Start at: changes which facts are in play, so it resets the question and Sprint round.
+      const updateMinN = (step) => {
+        const M = CONFIG.MIN_FACTOR;
+        sfx.playTap();
+        state.minN = Math.max(M.MIN, Math.min(M.MAX, Engine.minFactor(state) + step));
+        settingsChanged();
+      };
+      $('minn-minus').addEventListener('click', () => updateMinN(-1));
+      $('minn-plus').addEventListener('click', () => updateMinN(1));
       $('goal-plus').addEventListener('click', () => updateGoal(1));
 
       // Save / restore progress

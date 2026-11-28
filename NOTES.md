@@ -11,7 +11,7 @@ Source review: `REVIEW-2026-11-28.md` (line refs as of `9cce121`).
 - Item 7: **cap Hard Mode at 12** (`N_MAX` 12, slider 10–12). Old saves with N > 12 load as 12; facts above 12
   stay in the save, unused.
 
-## Status: all done (not committed)
+## Status: all done, committed in 8568436 (not pushed)
 
 | Item | What | Notes |
 | --- | --- | --- |
@@ -31,5 +31,29 @@ reduced-motion styling, real tablets.
 
 ## Next
 
-- Commit when asked.
+- Push when asked.
 - Optional: the Learning Science blurb in Settings could mention the daily goal.
+
+## 2026-11-28 (later): Start at + home-screen app
+
+Requests: older kids don't need the ×1 facts; install on Android/iOS home screen without the URL bar.
+
+- **Start at** (Modes → 🔢 Start at, 1–5, default 1): saved as `state.minN`, `CONFIG.MIN_FACTOR`, read by
+  `Engine.minFactor()`. `allInRange()` starts there, so Learn, Sprint, counts and the Mastery Map all follow it.
+  Facts below it stay in the save. Changing it goes through `settingsChanged()` (new question, Sprint round
+  cleared). Header badge, mode card titles, Easy fact count and the Modes nav label show it. No schema bump
+  (`migrate()` defaults/clamps). Test 27.
+- **Home-screen app**: `manifest.webmanifest` (standalone, portrait, dark theme) + iOS meta tags +
+  `icons/` (PNG built from `icons/icon.svg` by `tools/build-icons.sh`, ImageMagick + librsvg; maskable
+  variant shrinks the art into the safe zone). **Still no service worker** (same reasoning as before): Chrome
+  doesn't need one to install, and without one there is no app cache to go stale. Opened as `file://`, the
+  manifest link just fails quietly.
+- `netlify.toml` now copies the manifest and icon PNGs into `dist/`.
+- Updates: a deploy reaches devices on the next page load (Netlify serves with `max-age=0, must-revalidate`).
+  An already-open home-screen app keeps the old page until it is reloaded / relaunched.
+- iOS caveat: a home-screen web app has its own storage, separate from Safari. Move progress across with
+  Save/restore (Modes → Save file / code).
+
+Verified: `npm test` 28/28, CSS `--check` up to date, browser: manifest and all icons serve (right sizes),
+Start at 2 → "Easy (2–9)", 64 facts, map 2–9, first question 2×3, setting persists. Not checked: real
+install on Android/iOS (needs the HTTPS deploy).

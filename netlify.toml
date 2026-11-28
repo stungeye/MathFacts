@@ -1,9 +1,13 @@
-# Netlify: publish only the app (index.html), not the repo's notes, tests or tools.
-# The CSS and fonts are already inlined in index.html, so nothing is built here.
+# Netlify: publish only the app (index.html plus the home-screen manifest and icons), not the
+# repo's notes, tests or tools. The CSS and fonts are already inlined in index.html, so nothing is built here.
 # The --check step fails the deploy if index.html's inlined CSS is out of date
 # (fix by running `npm run build:css` locally and committing).
+#
+# Updates: there is no service worker, so a deploy reaches devices the next time the page loads.
+# Netlify's default `Cache-Control: public, max-age=0, must-revalidate` makes the browser (and the
+# home-screen app) check for a new index.html on every load.
 [build]
-  command = "npm run build:css -- --check && rm -rf dist && mkdir dist && cp index.html dist/"
+  command = "npm run build:css -- --check && rm -rf dist && mkdir dist && cp index.html manifest.webmanifest dist/ && mkdir dist/icons && cp icons/*.png dist/icons/"
   publish = "dist"
 
 [build.environment]

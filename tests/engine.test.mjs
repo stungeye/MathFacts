@@ -1018,6 +1018,43 @@ test('26. a wrong Sprint answer on a Blooming fact brings a Learn re-check: righ
   assert.equal(Engine.migrate({ schemaVersion: 5, facts: { '7x8': { box: 2, recheck: true } } }, T0).facts['7x8'].recheck, undefined);
 });
 
+test('27. Start at (minN): facts below it are never picked or counted, and their progress is kept', () => {
+  // Default and migrate clamping.
+  assert.equal(fresh().minN, 1);
+  assert.equal(Engine.migrate({ schemaVersion: 5, facts: {}, minN: 3 }, T0).minN, 3);
+  assert.equal(Engine.migrate({ schemaVersion: 5, facts: {}, minN: 0 }, T0).minN, 1);
+  assert.equal(Engine.migrate({ schemaVersion: 5, facts: {}, minN: 99 }, T0).minN, CONFIG.MIN_FACTOR.MAX);
+  assert.equal(Engine.migrate({ schemaVersion: 5, facts: {} }, T0).minN, 1);
+
+  // Learn: a whole day of play at minN 2 never asks a ×1 fact, and starts with the ×2 family.
+  const s = fresh();
+  s.minN = 2;
+  s.dailyTarget = 60;
+  let first = null;
+  playSession(s, { seed: 3, limit: 200, answer: (r) => {
+    if (!first) first = r;
+    assert.ok(r.a >= 2 && r.b >= 2, `${r.a}×${r.b} asked at minN 2`);
+    return { correct: true, elapsedMs: 2000 };
+  } });
+  assert.ok(first.a === 2 || first.b === 2, `first fact ${first.a}×${first.b} is not a ×2 fact`);
+  assert.equal(Engine.masteryCounts(s, 9, T0).total, 64);
+
+  // Sprint: only Blooming facts in range unlock it, and only those are picked.
+  const t = fresh();
+  for (const b of [1, 2, 3, 4, 5, 6]) setFact(t, 1, b, { box: 4, dueAt: T0 + DAY });
+  assert.equal(Engine.sprintUnlocked(t, 9), true);
+  t.minN = 2;
+  assert.equal(Engine.sprintUnlocked(t, 9), false);
+  for (const b of [2, 3, 4, 5, 6, 7]) setFact(t, 3, b, { box: 4, dueAt: T0 + DAY });
+  assert.equal(Engine.sprintUnlocked(t, 9), true);
+  for (let seed = 1; seed <= 30; seed++) {
+    const q = Engine.selectNextSprintFact(t, { rng: mulberry32(seed), max: 9 });
+    assert.ok(q.a >= 2 && q.b >= 2, `Sprint asked ${q.a}×${q.b} at minN 2`);
+  }
+  // The ×1 progress is still in the save.
+  assert.equal(box(t, 1, 3), 4);
+});
+
 // ---------- run ----------
 let failed = 0;
 for (const { name, fn } of tests) {
