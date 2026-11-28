@@ -1,0 +1,28 @@
+# MathSprout rewrite: working notes
+
+Spec: `REWRITE_SPEC.md` (v3). Reasons behind the rules: `IMPROVEMENT_PLAN.md`.
+
+## Status
+- [x] Git initialised; original file committed as "Original Gemini version".
+- [x] **M1** engine section + `tests/engine.test.mjs` (run `node tests/engine.test.mjs`, Node 24 here).
+- [ ] **M2** UI controller, state machine, views.
+- [ ] **M3** hint visuals, accessibility.
+- [ ] **M4** manual browser checks (spec section 15).
+
+## Decisions
+- `CONFIG` sits between `/* CONFIG:BEGIN */ … /* CONFIG:END */` so the test can load it along with the
+  engine block. The test runs both in a `node:vm` context where `Math.random` and `Date.now` throw,
+  and also greps the engine text for DOM/storage/clock use.
+- Engine functions **mutate** the state they're given (`apply*`, `rollToday`; `selectNextFact` calls
+  `rollToday`). They copy the fact object before changing it, so `getFact()` results held by the UI
+  aren't changed underneath it.
+- `migrate()` does not roll `today`; the persistence layer calls `rollToday()` after loading.
+  This keeps "v3 in → same v3 out" exact.
+- v2 saves held a placeholder for every fact the old UI looked at. `migrate()` drops the untouched
+  ones (box 0, sprint box 0, no attempts), per "only store facts that have been touched".
+- Fact keys must be canonical (`7x8`, not `07x8`) to avoid two keys for one fact.
+- The commutative boost runs on `promoted`, `mastered` and `known` (any box increase), only for a
+  partner sitting in box 1.
+- Hint visual groups use `from` inclusive / `to` exclusive, 0-based, along `axis`. ×2/×3/×4/×5/×9
+  emit one group per row/column of the small factor; split strategies emit two groups.
+- `selectNextSprintFact` returns `null` when nothing is unlocked; the UI checks `sprintUnlocked` first.

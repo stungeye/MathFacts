@@ -348,6 +348,408 @@
      * - Web Audio API synthesized sound effects (zero external audio dependencies)
      */
 
+    /* CONFIG:BEGIN */
+    const HOUR = 3_600_000, DAY = 24 * HOUR;
+    const CONFIG = {
+      STORAGE_KEY: 'mathsprout_srs_v2',   // keep the key so existing saves load
+      SCHEMA_VERSION: 3,
+      LEARN_TURN_INTERVALS: { 1: 2, 2: 6 },            // boxes 1–2: due after N Learn turns
+      LEARN_TIME_INTERVALS_MS: {                        // boxes 3–5: due after wall-clock time
+        3: 20 * HOUR,   // "check tomorrow" (20 h, so practising at the same time daily counts)
+        4: 3 * DAY,
+        5: 7 * DAY,
+        REPEAT_5: 21 * DAY,                             // a correct answer while already in box 5
+      },
+      FAST_MS: 4500,              // first-attempt "already knows it" threshold
+      MAX_WORKING_SET: 6,         // max facts in boxes 1–2 before new facts stop being introduced
+      NEW_PER_DAY: 8,             // max not-yet-known new facts entering the working set per local day
+      SPRINT_DURATION_MS: 3500,
+      SPRINT_INTERVALS: [0, 2, 5, 12, 25, 50],          // sprint boxes 0–5, in Sprint turns
+      SPRINT_MIN_POOL: 6,         // Learn-mastered facts needed before Sprint unlocks
+      FEEDBACK_MS: { learnCorrect: 600, sprintCorrect: 450, sprintReveal: 2200 },
+      N_MIN: 10, N_MAX: 25, N_DEFAULT: 12,
+    };
+    /* CONFIG:END */
+
+    /* ENGINE:BEGIN */
+    // Pure engine: no DOM, no storage, no wall clock, no built-in randomness.
+    // `now` (ms) and `rng()` are always passed in. Functions mutate the `state` they are given.
+    const Engine = (() => {
+      const KEY_RE = /^(\d{1,2})x(\d{1,2})$/;
+      const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+      const factKey = (a, b) => `${a}x${b}`;
+      const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+      const num = (v, d) => (isNum(v) ? v : d);
+      const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+      const intIn = (v, lo, hi, d) => clamp(Math.round(num(v, d)), lo, hi);
+      const nonNeg = (v) => Math.max(0, Math.round(num(v, 0)));
+      const pickRandom = (arr, rng) => arr[Math.min(arr.length - 1, Math.floor(rng() * arr.length))];
+
+      function defaultFact() {
+        return { box: 0, dueTurn: 0, dueAt: 0, sprintBox: 0, sprintDueTurn: 0,
+                 attempts: 0, correct: 0, learnMs: 0, sprintMs: 0 };
+      }
+      function emptyToday(date) {
+        return { date, newCount: 0, answered: 0, learned: 0 };
+      }
+      function createEmptyState() {
+        return {
+          schemaVersion: CONFIG.SCHEMA_VERSION, tier: 'learn', mode: 'easy', customN: CONFIG.N_DEFAULT,
+          soundOn: true, streak: 0, learnTurn: 0, sprintTurn: 0, today: emptyToday(''), facts: {},
+        };
+      }
+      function localDateKey(now) {
+        const d = new Date(now);
+        const p = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+      }
+      function rollToday(state, now) {
+        const date = localDateKey(now);
+        if (!state.today || state.today.date !== date) state.today = emptyToday(date);
+        return state;
+      }
+      // Returns the stored fact, or a fresh default WITHOUT inserting it.
+      function getFact(state, a, b) {
+        return state.facts[factKey(a, b)] || defaultFact();
+      }
+      function isDue(fact, state, now) {
+        if (fact.box >= 3) return now >= fact.dueAt;
+        if (fact.box >= 1) return state.learnTurn >= fact.dueTurn;
+        return false;
+      }
+
+      // ---------- migration ----------
+      function migrate(raw, now) {
+        const s = createEmptyState();
+        s.today = emptyToday(localDateKey(now));
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return s;
+        const v3 = isNum(raw.schemaVersion) && raw.schemaVersion >= 3;
+
+        if (raw.tier === 'learn' || raw.tier === 'sprint') s.tier = raw.tier;
+        if (raw.mode === 'easy' || raw.mode === 'hard') s.mode = raw.mode;
+        s.customN = intIn(raw.customN, CONFIG.N_MIN, CONFIG.N_MAX, CONFIG.N_DEFAULT);
+        if (typeof raw.soundOn === 'boolean') s.soundOn = raw.soundOn;
+        s.streak = nonNeg(raw.streak);
+        s.learnTurn = nonNeg(v3 ? raw.learnTurn : raw.turnCounter);
+        s.sprintTurn = nonNeg(v3 ? raw.sprintTurn : raw.sprintTurnCounter);
+
+        const t = raw.today;
+        if (v3 && t && typeof t === 'object' && typeof t.date === 'string' && DATE_RE.test(t.date)) {
+          s.today = { date: t.date, newCount: nonNeg(t.newCount), answered: nonNeg(t.answered), learned: nonNeg(t.learned) };
+        }
+
+        const facts = raw.facts;
+        if (facts && typeof facts === 'object' && !Array.isArray(facts)) {
+          for (const k of Object.keys(facts)) {
+            const m = KEY_RE.exec(k);
+            if (!m) continue;
+            const a = Number(m[1]), b = Number(m[2]);
+            if (a < 1 || a > 25 || b < 1 || b > 25 || k !== factKey(a, b)) continue;
+            const f = facts[k];
+            if (!f || typeof f !== 'object' || Array.isArray(f)) continue;
+            const box = intIn(f.box, 0, 5, 0);
+            const fact = {
+              box,
+              dueTurn: num(f.dueTurn, 0),
+              dueAt: v3 ? num(f.dueAt, box >= 3 ? now : 0) : (box >= 3 ? now : 0),
+              sprintBox: intIn(f.sprintBox, 0, 5, 0),
+              sprintDueTurn: num(f.sprintDueTurn, 0),
+              attempts: nonNeg(f.attempts),
+              correct: nonNeg(f.correct),
+              learnMs: nonNeg(v3 ? f.learnMs : f.avgMs),
+              sprintMs: v3 ? nonNeg(f.sprintMs) : 0,
+            };
+            // v2 stored a placeholder for every fact it ever looked at; drop the untouched ones.
+            if (!v3 && fact.box === 0 && fact.sprintBox === 0 && fact.attempts === 0) continue;
+            s.facts[k] = fact;
+          }
+        }
+        return s;
+      }
+
+      // ---------- Learn tier ----------
+      const avg = (old, ms) => (old > 0 ? Math.round((old + ms) / 2) : Math.round(ms));
+
+      function applyLearnAnswer(state, { a, b, correct, elapsedMs = 0, hintUsed = false, interrupted = false, now }) {
+        rollToday(state, now);
+        const k = factKey(a, b);
+        const f = { ...getFact(state, a, b) };
+        const C = CONFIG;
+        state.learnTurn++;
+        const T = state.learnTurn;
+        f.attempts++;
+        state.today.answered++;
+        let outcome;
+
+        if (!correct) {
+          if (f.box === 0) state.today.newCount++;
+          f.box = 1;
+          f.dueTurn = T + C.LEARN_TURN_INTERVALS[1];
+          state.streak = 0;
+          outcome = 'lapse';
+        } else {
+          f.correct++;
+          state.streak++;
+          f.learnMs = avg(f.learnMs, elapsedMs);
+          if (f.box === 0) {
+            if (!hintUsed && elapsedMs < C.FAST_MS && !interrupted) {
+              f.box = 3; f.dueAt = now + C.LEARN_TIME_INTERVALS_MS[3]; outcome = 'known';
+            } else if (!hintUsed) {
+              f.box = 2; f.dueTurn = T + C.LEARN_TURN_INTERVALS[2]; outcome = 'promoted';
+              state.today.newCount++;
+            } else {
+              f.box = 1; f.dueTurn = T + C.LEARN_TURN_INTERVALS[1]; outcome = 'hinted';
+              state.today.newCount++;
+            }
+          } else if (f.box <= 2) {
+            if (!hintUsed) {
+              f.box++;
+              if (f.box === 3) f.dueAt = now + C.LEARN_TIME_INTERVALS_MS[3];
+              else f.dueTurn = T + C.LEARN_TURN_INTERVALS[f.box];
+              outcome = 'promoted';
+            } else {
+              f.dueTurn = T + C.LEARN_TURN_INTERVALS[1];
+              outcome = 'hinted';
+            }
+          } else if (hintUsed) {
+            f.box = 2; f.dueTurn = T + C.LEARN_TURN_INTERVALS[1]; outcome = 'hinted';
+          } else if (now >= f.dueAt) {
+            if (f.box === 5) {
+              f.dueAt = now + C.LEARN_TIME_INTERVALS_MS.REPEAT_5;
+            } else {
+              f.box++;
+              f.dueAt = now + C.LEARN_TIME_INTERVALS_MS[f.box];
+            }
+            if (f.box === 4) { outcome = 'mastered'; state.today.learned++; }
+            else outcome = 'promoted';
+          } else {
+            outcome = 'early';   // correct, but not due yet: no change (no cramming into mastery)
+          }
+        }
+        state.facts[k] = f;
+
+        // Commutative boost: only a partner sitting in box 1 moves (to box 2).
+        let boosted = false;
+        if ((outcome === 'promoted' || outcome === 'mastered' || outcome === 'known') && a !== b) {
+          const pk = factKey(b, a);
+          const p = state.facts[pk];
+          if (p && p.box === 1) {
+            state.facts[pk] = { ...p, box: 2, dueTurn: T + C.LEARN_TURN_INTERVALS[2] };
+            boosted = true;
+          }
+        }
+        return { outcome, fact: f, boosted };
+      }
+
+      function allInRange(state, max) {
+        const out = [];
+        for (let a = 1; a <= max; a++) {
+          for (let b = 1; b <= max; b++) out.push({ a, b, fact: getFact(state, a, b) });
+        }
+        return out;
+      }
+      const sameFact = (c, cur) => !!cur && c.a === cur.a && c.b === cur.b;
+      const pick = (c, kind) => ({ a: c.a, b: c.b, kind });
+
+      function selectNextFact(state, { now, rng, max, current = null, extraPractice = false }) {
+        rollToday(state, now);
+        const C = CONFIG;
+        const all = allInRange(state, max);
+        const workingSetSize = all.filter((c) => c.fact.box === 1 || c.fact.box === 2).length;
+        const newAllowed = workingSetSize < C.MAX_WORKING_SET && state.today.newCount < C.NEW_PER_DAY;
+
+        // Steps 1–3 over a candidate list.
+        const main = (list) => {
+          const due = list.filter((c) => c.fact.box >= 1 && isDue(c.fact, state, now));
+          if (due.length) {
+            due.sort((x, y) => x.fact.box - y.fact.box);
+            return pick(pickRandom(due.slice(0, 5), rng), 'due');
+          }
+          if (newAllowed) {
+            const fresh = list.filter((c) => c.fact.box === 0);
+            if (fresh.length) {
+              fresh.sort((x, y) => (x.a + x.b) - (y.a + y.b));
+              return pick(pickRandom(fresh.slice(0, 10), rng), 'new');
+            }
+          }
+          const working = list.filter((c) => (c.fact.box === 1 || c.fact.box === 2) && !isDue(c.fact, state, now));
+          if (working.length) {
+            const min = Math.min(...working.map((c) => c.fact.dueTurn));
+            return pick(pickRandom(working.filter((c) => c.fact.dueTurn === min), rng), 'working');
+          }
+          return null;
+        };
+        // Step 4 (also used as a spacer): box 3–5 facts that are not due yet.
+        const extra = (list) => {
+          const early = list.filter((c) => c.fact.box >= 3 && !isDue(c.fact, state, now));
+          if (!early.length) return null;
+          early.sort((x, y) => x.fact.dueAt - y.fact.dueAt);
+          return pick(pickRandom(early.slice(0, 6), rng), 'extra');
+        };
+
+        const others = all.filter((c) => !sameFact(c, current));
+        const first = main(others);
+        if (first) return first;
+        if (extraPractice) {
+          const x = extra(others);
+          if (x) return x;
+        }
+        const cur = all.find((c) => sameFact(c, current));
+        if (cur) {
+          const again = main([cur]);
+          if (again) return extra(others) || again;   // prefer a spacer over a back-to-back repeat
+          if (extraPractice) {
+            const x = extra([cur]);
+            if (x) return x;
+          }
+        }
+        return { done: true };
+      }
+
+      // ---------- Sprint tier ----------
+      function unlockedFacts(state, max) {
+        return allInRange(state, max).filter((c) => c.fact.box >= 4);
+      }
+      function sprintUnlocked(state, max) {
+        return unlockedFacts(state, max).length >= CONFIG.SPRINT_MIN_POOL;
+      }
+      function selectNextSprintFact(state, { rng, max, current = null }) {
+        const unlocked = unlockedFacts(state, max);
+        if (!unlocked.length) return null;
+        let pool = unlocked.filter((c) => !sameFact(c, current));
+        if (!pool.length) pool = unlocked;
+        const due = pool.filter((c) => c.fact.sprintBox >= 1 && state.sprintTurn >= c.fact.sprintDueTurn);
+        if (due.length) {
+          due.sort((x, y) => x.fact.sprintBox - y.fact.sprintBox);
+          return pick(pickRandom(due.slice(0, 4), rng), 'due');
+        }
+        const fresh = pool.filter((c) => c.fact.sprintBox === 0);
+        if (fresh.length) return pick(pickRandom(fresh, rng), 'new');
+        const sorted = pool.slice().sort((x, y) => x.fact.sprintBox - y.fact.sprintBox);
+        return pick(pickRandom(sorted.slice(0, 5), rng), 'review');
+      }
+      function applySprintAnswer(state, { a, b, result, elapsedMs = 0 }) {
+        const k = factKey(a, b);
+        const f = { ...getFact(state, a, b) };
+        state.sprintTurn++;
+        if (result === 'correct') {
+          f.sprintBox = Math.min(5, f.sprintBox + 1);
+          f.sprintDueTurn = state.sprintTurn + CONFIG.SPRINT_INTERVALS[f.sprintBox];
+          f.sprintMs = avg(f.sprintMs, elapsedMs);
+          state.streak++;
+        } else {
+          f.sprintBox = 1;
+          f.sprintDueTurn = state.sprintTurn + 2;
+          state.streak = 0;
+        }
+        state.facts[k] = f;
+        return { result, fact: f };
+      }
+
+      // ---------- Hints ----------
+      function getHint(state, a, b) {
+        const has = (v) => a === v || b === v;
+        const other = (v) => (a === v ? b : a);
+        const axisOf = (v) => (a === v ? 'row' : 'col');
+        const fits = (rows, cols) => rows <= 10 && cols <= 12;
+        const plain = () => (fits(a, b)
+          ? { type: 'dots', rows: a, cols: b, groups: [{ from: 0, to: a, axis: 'row', tone: 'a' }] }
+          : { type: 'none' });
+        // `tones.length` groups of one row/column each along `axis`; each group holds n dots.
+        const groupsOf = (axis, n, tones) => {
+          const count = tones.length;
+          const rows = axis === 'row' ? count : n;
+          const cols = axis === 'row' ? n : count;
+          if (!fits(rows, cols)) return { type: 'none' };
+          return { type: 'dots', rows, cols, groups: tones.map((tone, i) => ({ from: i, to: i + 1, axis, tone })) };
+        };
+        const repeat = (tone, n) => Array(n).fill(tone);
+        // Split factor f (first factor if splitFirst) at `at`: part one tone a, the rest tone b.
+        const split = (splitFirst, at, parts) => {
+          const f = splitFirst ? a : b;
+          const axis = splitFirst ? 'row' : 'col';
+          if (fits(a, b)) {
+            return { type: 'dots', rows: a, cols: b, groups: [
+              { from: 0, to: at, axis, tone: 'a' }, { from: at, to: f, axis, tone: 'b' }] };
+          }
+          return { type: 'area', parts };
+        };
+
+        if (a !== b && getFact(state, b, a).box >= 3) {
+          return { strategy: 'turnaround',
+            text: `Turn it around! ${b} × ${a} is the same as ${a} × ${b}, and you know that one.`, visual: plain() };
+        }
+        if (has(1)) {
+          const n = other(1);
+          return { strategy: 'ones', text: `1 group of ${n} is just ${n}.`, visual: plain() };
+        }
+        if (has(10)) {
+          const n = other(10);
+          return { strategy: 'tens', text: `Times 10: put a zero on the end of ${n} → ?`, visual: plain() };
+        }
+        if (has(2)) {
+          const n = other(2);
+          return { strategy: 'double', text: `Double ${n}: ${n} + ${n} = ?`,
+            visual: groupsOf(axisOf(2), n, ['a', 'b']) };
+        }
+        if (has(5)) {
+          const n = other(5);
+          return { strategy: 'fives', text: `Fives: ${n} × 10 = ${10 * n}. Half of ${10 * n} is ?`,
+            visual: groupsOf(axisOf(5), n, [...repeat('a', 5), ...repeat('faded', 5)]) };
+        }
+        if (has(9)) {
+          const n = other(9);
+          return { strategy: 'nines',
+            text: `Nines: ${n} × 10 = ${10 * n}, then take away one ${n}: ${10 * n} − ${n} = ?`,
+            visual: groupsOf(axisOf(9), n, [...repeat('a', 9), 'faded']) };
+        }
+        if (has(4)) {
+          const n = other(4);
+          return { strategy: 'double-double',
+            text: `Double, then double again: ${n} + ${n} = ${2 * n}, then ${2 * n} + ${2 * n} = ?`,
+            visual: groupsOf(axisOf(4), n, ['a', 'a', 'b', 'b']) };
+        }
+        if (has(3)) {
+          const n = other(3);
+          return { strategy: 'double-plus',
+            text: `Double, plus one more group: ${n} + ${n} = ${2 * n}, then ${2 * n} + ${n} = ?`,
+            visual: groupsOf(axisOf(3), n, ['a', 'a', 'b']) };
+        }
+        if (Math.max(a, b) >= 11) {
+          const splitFirst = a >= 11;          // also covers "both ≥ 11: split the first factor"
+          const L = splitFirst ? a : b, s = splitFirst ? b : a, r = L - 10;
+          return { strategy: 'split10',
+            text: `Split ${L} into 10 + ${r}: 10 × ${s} = ${10 * s} and ${r} × ${s} = ${r * s}. Add them: ${10 * s} + ${r * s} = ?`,
+            visual: split(splitFirst, 10, [{ label: `10 × ${s}`, value: 10 * s }, { label: `${r} × ${s}`, value: r * s }]) };
+        }
+        // Both factors are 6–8: split the one closer to 5 (ties: the first factor).
+        const splitFirst = (a - 5) <= (b - 5);
+        const f = splitFirst ? a : b, g = splitFirst ? b : a, r = f - 5;
+        return { strategy: 'split5',
+          text: `Split ${f} into 5 + ${r}: 5 × ${g} = ${5 * g} and ${r} × ${g} = ${r * g}. Add them: ${5 * g} + ${r * g} = ?`,
+          visual: split(splitFirst, 5, [{ label: `5 × ${g}`, value: 5 * g }, { label: `${r} × ${g}`, value: r * g }]) };
+      }
+
+      // ---------- Summary ----------
+      function masteryCounts(state, max, now) {
+        const all = allInRange(state, max);
+        let mastered = 0, instant = 0, workingSet = 0, dueNow = 0;
+        for (const { fact } of all) {
+          if (fact.box >= 4) mastered++;
+          if (fact.box >= 4 && fact.sprintBox >= 4) instant++;
+          if (fact.box === 1 || fact.box === 2) workingSet++;
+          if (isDue(fact, state, now)) dueNow++;
+        }
+        return { total: all.length, mastered, instant, unlocked: mastered, workingSet, dueNow };
+      }
+
+      return {
+        createEmptyState, migrate, rollToday, getFact, isDue, selectNextFact, applyLearnAnswer,
+        sprintUnlocked, selectNextSprintFact, applySprintAnswer, getHint, masteryCounts, localDateKey, factKey,
+      };
+    })();
+    /* ENGINE:END */
+
     // --- 1. AUDIO SYNTHESIZER (Web Audio API) ---
     class SoundFX {
       constructor() {
