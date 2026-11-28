@@ -24,11 +24,6 @@
       70% { transform: scale(1.04); opacity: 1; }
       100% { transform: scale(1); opacity: 1; }
     }
-    @keyframes shake {
-      0%, 100% { transform: translateX(0); }
-      20%, 60% { transform: translateX(-8px); }
-      40%, 80% { transform: translateX(8px); }
-    }
     @keyframes floatUp {
       0% { transform: translateY(0) scale(1); opacity: 1; }
       100% { transform: translateY(-40px) scale(1.2); opacity: 0; }
@@ -36,21 +31,20 @@
     .animate-pop {
       animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
     }
-    .animate-shake {
-      animation: shake 0.4s ease-in-out;
-    }
     .animate-float {
       animation: floatUp 0.8s ease-out forwards;
     }
 
-    /* Custom Scrollbar for Heatmap */
-    .no-scrollbar::-webkit-scrollbar {
-      display: none;
+    /* Mastery Map: sticky header row and column. The shadow covers the grid gap so cells
+       scrolling underneath don't show through. */
+    .hm-sticky {
+      position: sticky;
+      background: #020617; /* slate-950 */
+      box-shadow: 0 0 0 2px #020617;
     }
-    .no-scrollbar {
-      -ms-overflow-style: none;
-      scrollbar-width: none;
-    }
+    .hm-top { top: 0; z-index: 2; }
+    .hm-left { left: 0; z-index: 2; }
+    .hm-corner { top: 0; left: 0; z-index: 3; }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col justify-between overflow-x-hidden">
@@ -99,37 +93,69 @@
 
     <!-- VIEW 1: PRACTICE ARENA -->
     <section id="view-practice" class="flex-1 flex flex-col justify-between gap-3">
-      
+
       <!-- Mastery Progress Bar -->
       <div class="w-full">
         <div class="flex justify-between text-xs text-slate-400 mb-1 font-medium">
           <span id="mastery-label">Deck Mastery</span>
-          <span id="mastery-stats" class="text-indigo-400 font-semibold">0 / 81 Mastered</span>
+          <span id="mastery-stats" class="text-indigo-400 font-semibold">Mastered 0 / 81</span>
         </div>
         <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800/80 p-0.5">
           <div id="mastery-bar" class="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-emerald-400 rounded-full transition-all duration-500" style="width: 0%"></div>
         </div>
       </div>
 
-      <!-- Sprint Locked Empty State (Shown if 0 facts are mastered in Learn Mode) -->
+      <!-- Sprint Locked (fewer than 6 facts mastered in Learn) -->
       <div id="sprint-locked-card" class="hidden flex-1 min-h-[210px] bg-slate-900/90 border border-amber-500/30 rounded-3xl p-6 flex flex-col items-center justify-center text-center shadow-xl space-y-3">
         <div class="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-2xl">
           🔒
         </div>
-        <h2 class="font-display text-xl font-bold text-white">Master a Fact First!</h2>
+        <h2 class="font-display text-xl font-bold text-white">Master 6 Facts First!</h2>
         <p class="text-xs text-slate-300 leading-relaxed max-w-xs">
-          <strong>Automaticity Sprint</strong> tests instant recall (3.5s) on facts you have already mastered (Box 4+) in Learn Mode so you never feel rushed on unfamiliar facts.
+          <strong>⚡ Sprint</strong> checks how fast you remember facts you have already mastered. You get 3.5 seconds for each one.
         </p>
+        <div class="w-full max-w-[220px]">
+          <div class="flex justify-between text-[11px] font-semibold text-amber-300 mb-1">
+            <span id="locked-progress-text">0 / 6 facts ready</span>
+          </div>
+          <div class="w-full h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+            <div id="locked-progress-bar" class="h-full bg-amber-400 rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-400 leading-relaxed max-w-xs">Facts unlock after you remember them on another day in Learn.</p>
         <button id="return-to-learn-btn" class="mt-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white shadow-lg shadow-indigo-500/20 transition active:scale-95">
           Back to Learn Mode
         </button>
       </div>
 
-      <!-- Flashcard Arena -->
-      <div id="card-container" class="relative flex-1 min-h-[210px] bg-slate-900/90 border border-slate-800 rounded-3xl p-5 flex flex-col items-center justify-center shadow-xl overflow-hidden">
-        
+      <!-- Sprint Start Gate (the timer never starts without a tap) -->
+      <div id="sprint-gate-card" class="hidden flex-1 min-h-[210px] bg-slate-900/90 border border-amber-500/30 rounded-3xl p-6 flex flex-col items-center justify-center text-center shadow-xl space-y-4">
+        <h2 class="font-display text-2xl font-bold text-white">⚡ Ready?</h2>
+        <p class="text-sm text-slate-300 leading-relaxed max-w-xs">You'll have 3.5 seconds for each fact.</p>
+        <button id="sprint-start-btn" class="px-10 py-4 rounded-2xl bg-amber-500 hover:bg-amber-400 font-display text-2xl font-bold text-slate-950 shadow-lg shadow-amber-500/25 transition active:scale-95">
+          Start
+        </button>
+      </div>
+
+      <!-- Daily Done (Learn) -->
+      <div id="daily-done-card" class="hidden flex-1 min-h-[210px] bg-slate-900/90 border border-emerald-500/30 rounded-3xl p-6 flex flex-col items-center justify-center text-center shadow-xl space-y-3">
+        <h2 class="font-display text-xl font-bold text-white">Today's practice is done 🌱</h2>
+        <p id="daily-done-text" class="text-sm text-slate-300 leading-relaxed max-w-xs"></p>
+        <div class="flex flex-wrap gap-2 justify-center pt-1">
+          <button id="keep-practicing-btn" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-bold text-white shadow-lg shadow-indigo-500/20 transition active:scale-95">
+            Keep practicing
+          </button>
+          <button id="done-sprint-btn" class="hidden px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition active:scale-95">
+            ⚡ Sprint
+          </button>
+        </div>
+      </div>
+
+      <!-- Flashcard Arena (grows to fit its content; nothing is clipped) -->
+      <div id="card-container" class="relative flex-1 min-h-[210px] bg-slate-900/90 border border-slate-800 rounded-3xl p-5 flex flex-col items-center justify-center shadow-xl">
+
         <!-- Countdown Timer Bar (Active in Sprint Tier) -->
-        <div id="sprint-timer-track" class="hidden absolute top-0 left-0 right-0 h-1.5 bg-slate-800 overflow-hidden">
+        <div id="sprint-timer-track" class="hidden absolute top-0 left-0 right-0 h-1.5 bg-slate-800 overflow-hidden rounded-t-3xl">
           <div id="sprint-timer-bar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-indigo-400 w-full transition-none"></div>
         </div>
 
@@ -150,13 +176,13 @@
         <div id="floating-feedback" class="pointer-events-none absolute top-12 font-display font-bold text-lg text-emerald-400 opacity-0"></div>
 
         <!-- Multiplication Prompt -->
-        <div id="equation-box" class="text-center my-auto pt-4">
+        <div id="equation-box" class="text-center my-auto pt-8">
           <div class="font-display text-5xl sm:text-6xl font-bold tracking-tight text-white flex items-center justify-center gap-3">
             <span id="factor-a">7</span>
             <span class="text-indigo-400 text-4xl">×</span>
             <span id="factor-b">8</span>
           </div>
-          
+
           <!-- Answer Input Display -->
           <div class="mt-4 flex items-center justify-center">
             <div id="answer-display" class="min-w-[120px] h-14 px-5 rounded-2xl bg-slate-950 border-2 border-indigo-500/50 flex items-center justify-center font-display text-3xl font-bold text-white tracking-wider shadow-inner">
@@ -168,34 +194,32 @@
         <!-- Visual Array / Pedagogical Hint Drawer (Hidden by default) -->
         <div id="hint-drawer" class="hidden w-full mt-3 pt-3 border-t border-slate-800/80 text-center animate-pop">
           <p id="hint-strategy-text" class="text-xs text-slate-300 mb-2 font-medium"></p>
-          <div id="dot-grid-container" class="flex flex-col items-center justify-center gap-1 max-h-24 overflow-hidden"></div>
+          <div id="dot-grid-container" class="flex flex-col items-center justify-center"></div>
         </div>
 
-        <!-- Gentle Growth-Mindset Correction / Timeout Overlay -->
+        <!-- Gentle Growth-Mindset Correction / Timeout Banner -->
         <div id="correction-banner" class="hidden w-full mt-3 py-2.5 px-3 rounded-xl bg-sky-500/15 border border-sky-400/30 text-center animate-pop">
-          <p id="correction-message" class="text-xs text-sky-100 font-medium">
-            Keep building that memory! <span id="correction-equation" class="font-bold text-white"></span>. We'll revisit this soon!
-          </p>
+          <p id="correction-message" class="text-xs text-sky-100 font-medium"></p>
         </div>
       </div>
 
       <!-- Custom Mobile Touch Numpad -->
       <div class="grid grid-cols-3 gap-2 pt-1 pb-2">
-        <button data-key="1" class="num-btn h-13 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">1</button>
-        <button data-key="2" class="num-btn h-13 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">2</button>
-        <button data-key="3" class="num-btn h-13 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">3</button>
-        <button data-key="4" class="num-btn h-13 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">4</button>
-        <button data-key="5" class="num-btn h-13 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">5</button>
-        <button data-key="6" class="num-btn h-13 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">6</button>
-        <button data-key="7" class="num-btn h-13 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">7</button>
-        <button data-key="8" class="num-btn h-13 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">8</button>
-        <button data-key="9" class="num-btn h-13 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">9</button>
-        
-        <button id="btn-backspace" class="h-13 py-3 rounded-2xl bg-slate-900/70 hover:bg-slate-800 active:bg-rose-600 border border-slate-800 font-display text-lg font-semibold text-slate-300 flex items-center justify-center transition active:scale-95" aria-label="Backspace">
+        <button data-key="1" class="num-btn py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">1</button>
+        <button data-key="2" class="num-btn py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">2</button>
+        <button data-key="3" class="num-btn py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">3</button>
+        <button data-key="4" class="num-btn py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">4</button>
+        <button data-key="5" class="num-btn py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">5</button>
+        <button data-key="6" class="num-btn py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">6</button>
+        <button data-key="7" class="num-btn py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">7</button>
+        <button data-key="8" class="num-btn py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">8</button>
+        <button data-key="9" class="num-btn py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">9</button>
+
+        <button id="btn-backspace" class="py-3 rounded-2xl bg-slate-900/70 hover:bg-slate-800 active:bg-rose-600 border border-slate-800 font-display text-lg font-semibold text-slate-300 flex items-center justify-center transition active:scale-95" aria-label="Backspace">
           ⌫
         </button>
-        <button data-key="0" class="num-btn h-13 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">0</button>
-        <button id="btn-submit" class="h-13 py-3 rounded-2xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 font-display text-lg font-bold text-white shadow-lg shadow-indigo-500/25 flex items-center justify-center transition active:scale-95">
+        <button data-key="0" class="num-btn py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">0</button>
+        <button id="btn-submit" class="py-3 rounded-2xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 font-display text-lg font-bold text-white shadow-lg shadow-indigo-500/25 flex items-center justify-center transition active:scale-95">
           Check
         </button>
       </div>
@@ -219,28 +243,23 @@
           </button>
         </div>
 
-        <p id="heatmap-subtitle" class="text-xs text-slate-400 mb-3">Tap any cell to inspect its Leitner spaced-repetition box or practice it immediately.</p>
-        
-        <!-- Legend -->
-        <div id="heatmap-legend" class="flex flex-wrap items-center gap-3 text-[11px] text-slate-300 mb-3">
-          <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-slate-800 border border-slate-700 inline-block"></span> Unseen</span>
-          <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-rose-500/80 inline-block"></span> Learning (Box 1)</span>
-          <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-400/90 inline-block"></span> Reviewing (Box 2-3)</span>
-          <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-400 inline-block"></span> Mastered (Box 4+)</span>
-        </div>
+        <p id="heatmap-subtitle" class="text-xs text-slate-400 mb-3">Tap any square to see how well you know it, or to practice it now.</p>
 
-        <!-- Dynamic Multiplication Matrix Container -->
-        <div class="w-full overflow-x-auto no-scrollbar rounded-xl border border-slate-800 bg-slate-950 p-2">
-          <div id="heatmap-grid" class="grid gap-1 mx-auto"></div>
+        <!-- Legend -->
+        <div id="heatmap-legend" class="flex flex-wrap items-center gap-3 text-[11px] text-slate-300 mb-3"></div>
+
+        <!-- Dynamic Multiplication Matrix (scrolls both ways; header row and column stay put) -->
+        <div id="heatmap-scroll" class="w-full overflow-auto max-h-[60vh] rounded-xl border border-slate-800 bg-slate-950">
+          <div id="heatmap-grid" class="grid gap-1 mx-auto p-2 w-max min-w-full"></div>
         </div>
 
         <!-- Selected Cell Inspector -->
-        <div id="cell-inspector" class="mt-3 p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
+        <div id="cell-inspector" class="mt-3 p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
           <div>
             <div id="inspector-title" class="font-display font-bold text-base text-white">Select a tile</div>
             <div id="inspector-meta" class="text-xs text-slate-400">Tap any square in the grid above</div>
           </div>
-          <button id="inspector-practice-btn" class="hidden px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white transition active:scale-95">
+          <button id="inspector-practice-btn" class="hidden shrink-0 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white transition active:scale-95">
             Drill Fact
           </button>
         </div>
@@ -251,7 +270,7 @@
     <section id="view-settings" class="hidden flex-1 flex flex-col gap-4 overflow-y-auto pb-2">
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
         <h2 class="font-display text-lg font-bold text-white">Difficulty & Curriculum</h2>
-        
+
         <!-- Mode Cards -->
         <div class="grid grid-cols-1 gap-3">
           <button id="select-easy-btn" class="text-left p-4 rounded-2xl border-2 border-indigo-500 bg-indigo-500/10 transition">
@@ -297,10 +316,10 @@
         <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800/90 space-y-2">
           <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400">Two-Tier Learning Science</h3>
           <p class="text-xs text-slate-400 leading-relaxed">
-            <strong>1. Learn Tier:</strong> Untimed spaced-repetition builds accuracy and strategy using Leitner Boxes 1–5.
+            <strong>1. Learn:</strong> Take your time, and use a hint if you need one. A fact is <strong>Mastered</strong> when you remember it on a later day, not just right after you practised it. Spacing practice out over days is what makes facts stick.
           </p>
           <p class="text-xs text-slate-400 leading-relaxed">
-            <strong>2. ⚡ Sprint Tier:</strong> Once facts reach Box 4+, they unlock in Sprint Tier with a 3.5-second recall window to cement automatic memory retrieval without counting.
+            <strong>2. ⚡ Sprint:</strong> Sprint unlocks when you have 6 Mastered facts. You get 3.5 seconds for each one, so you learn to just know the answer without counting.
           </p>
         </div>
 
@@ -316,6 +335,7 @@
               <button id="confirm-reset-no" class="px-3 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold">Cancel</button>
             </div>
           </div>
+          <p id="reset-done-msg" class="hidden mt-2 text-xs text-center text-slate-400">Progress reset. A fresh start! 🌱</p>
         </div>
       </div>
     </section>
@@ -340,12 +360,8 @@
 
   <script>
     /**
-     * MathSprout: Spaced-Repetition Times Tables Engine
-     * Uses a 5-Box Leitner Spaced-Repetition Scheduler combined with:
-     * - Commutative pairing (reinforcing a×b alongside b×a)
-     * - Response-time fluency grading (fast recall promotes faster than hesitant counting)
-     * - Pedagogical visual array dot-grids & mental math decomposition hints
-     * - Web Audio API synthesized sound effects (zero external audio dependencies)
+     * MathSprout: spaced-retrieval times tables.
+     * Script layout: CONFIG → ENGINE (pure; loaded by tests/engine.test.mjs) → persistence → UI.
      */
 
     /* CONFIG:BEGIN */
@@ -750,7 +766,58 @@
     })();
     /* ENGINE:END */
 
-    // --- 1. AUDIO SYNTHESIZER (Web Audio API) ---
+    // ===================== PERSISTENCE =====================
+    // Debug clock: ?debugDays=N shifts the app's clock by N days (never persisted).
+    const DEBUG_DAYS = (() => {
+      const v = Number(new URLSearchParams(window.location.search).get('debugDays'));
+      return Number.isFinite(v) ? v : 0;
+    })();
+    function appNow() {
+      return Date.now() + DEBUG_DAYS * DAY;
+    }
+
+    function backupRaw(text) {
+      try {
+        localStorage.setItem(`mathsprout_backup_${Date.now()}`, text);
+      } catch (e) {
+        console.warn('Could not back up saved data:', e);
+      }
+    }
+
+    function loadState(now) {
+      let text = null;
+      try {
+        text = localStorage.getItem(CONFIG.STORAGE_KEY);
+      } catch (e) {
+        console.warn('Could not read saved state:', e);
+      }
+      let raw = null;
+      if (text !== null) {
+        try {
+          raw = JSON.parse(text);
+        } catch (e) {
+          console.warn('Saved state was unreadable; keeping a backup and starting fresh.', e);
+          backupRaw(text);
+          raw = null;
+        }
+        // Keep a copy of an old-format (v2) save before it is upgraded and overwritten.
+        if (raw && typeof raw === 'object' && raw.schemaVersion === undefined) backupRaw(text);
+      }
+      const s = Engine.migrate(raw, now);
+      Engine.rollToday(s, now);
+      return s;
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('Could not save state:', e);
+      }
+    }
+
+    // ===================== UI CONTROLLER =====================
+    // --- Audio (Web Audio API, unchanged) ---
     class SoundFX {
       constructor() {
         this.enabled = true;
@@ -821,849 +888,816 @@
     }
 
     const sfx = new SoundFX();
+    const $ = (id) => document.getElementById(id);
+    let state = null;
 
-    // --- 2. STATE & SPACED REPETITION ENGINE ---
-    const STORAGE_KEY = 'mathsprout_srs_v2';
-    // Educationally calibrated 3.5s window: prevents slow finger-counting while allowing comfortable mobile keypad entry
-    const SPRINT_DURATION_MS = 3500;
-
-    const state = {
-      tier: 'learn', // 'learn' (untimed accuracy) or 'sprint' (3.5s automaticity on mastered facts)
-      heatmapTier: 'learn', // 'learn' or 'sprint' view inside the Mastery Map
-      mode: 'easy', // 'easy' (1..9) or 'hard' (1..customN)
-      customN: 12,
-      streak: 0,
-      turnCounter: 0,
-      sprintTurnCounter: 0,
-      facts: {},
-      current: { a: 7, b: 8 },
+    // The single owner of question flow. Nothing outside scheduleAdvance/startTimer schedules work.
+    const ui = {
+      phase: 'idle',          // idle | answering | feedback | correcting | revealing
+      current: null,          // { a, b } of the question on screen (or the last one)
       input: '',
-      questionStartTime: 0,
-      sprintTimerFrame: null,
-      isTransitioning: false,
-      hintUsed: false
+      hintUsed: false,
+      interrupted: false,
+      questionStart: 0,
+      advanceHandle: null,
+      timerFrame: null,
+      // view state
+      view: 'practice',
+      idleCard: null,         // gate | locked | done (when phase is idle)
+      startFact: null,        // the fact as it was when the question appeared (for the pill)
+      hintOpen: false,
+      banner: null,           // HTML for the correction / reveal banner
+      needsNewQuestion: false,
+      extraPractice: false,   // "Keep practicing" for this page session
+      missCounts: new Map(),  // misses per fact in this page session
+      forced: null,           // a Sprint fact queued from the Mastery Map, served after Start
+      heatmapTier: 'learn',
     };
 
-    // Leitner Box review intervals measured in question turns
-    const LEITNER_INTERVALS = [0, 2, 5, 12, 25, 50];
+    const TOASTS = {
+      known: 'You know this one! ✓',
+      promoted: 'Nice! +1 Box',
+      mastered: 'Mastered! ★',
+      early: 'Correct! ✓',
+      hinted: 'Nice work using the hint!',
+    };
 
-    function getMaxFactor() {
-      return state.mode === 'easy' ? 9 : state.customN;
-    }
+    const getMax = () => (state.mode === 'easy' ? 9 : state.customN);
+    const productOf = (q) => q.a * q.b;
 
-    function getFactKey(a, b) {
-      return `${a}x${b}`;
-    }
-
-    function getFactData(a, b) {
-      const key = getFactKey(a, b);
-      if (!state.facts[key]) {
-        state.facts[key] = {
-          box: 0,
-          dueTurn: 0,
-          sprintBox: 0,
-          sprintDueTurn: 0,
-          attempts: 0,
-          correct: 0,
-          avgMs: 0
-        };
+    // ---------- scheduling ----------
+    function cancelPending() {
+      if (ui.advanceHandle !== null) {
+        clearTimeout(ui.advanceHandle);
+        ui.advanceHandle = null;
       }
-      return state.facts[key];
+      if (ui.timerFrame !== null) {
+        cancelAnimationFrame(ui.timerFrame);
+        ui.timerFrame = null;
+      }
     }
 
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          state.tier = parsed.tier || 'learn';
-          state.mode = parsed.mode || 'easy';
-          state.customN = parsed.customN || 12;
-          state.streak = parsed.streak || 0;
-          state.turnCounter = parsed.turnCounter || 0;
-          state.sprintTurnCounter = parsed.sprintTurnCounter || 0;
-          state.facts = parsed.facts || {};
+    function scheduleAdvance(ms) {
+      cancelPending();
+      ui.advanceHandle = setTimeout(() => {
+        ui.advanceHandle = null;
+        nextQuestion();
+      }, ms);
+    }
+
+    function timerMayRun() {
+      return ui.phase === 'answering' && state.tier === 'sprint' && ui.view === 'practice' &&
+        document.visibilityState === 'visible';
+    }
+
+    function startTimer() {
+      const bar = $('sprint-timer-bar');
+      const badge = $('sprint-clock-badge');
+      const D = CONFIG.SPRINT_DURATION_MS;
+      bar.style.width = '100%';
+      badge.textContent = `${(D / 1000).toFixed(1)}s`;
+      const tick = () => {
+        ui.timerFrame = null;
+        if (!timerMayRun()) return; // stop quietly, no penalty
+        const remaining = Math.max(0, D - (performance.now() - ui.questionStart));
+        bar.style.width = `${(remaining / D) * 100}%`;
+        badge.textContent = `${(remaining / 1000).toFixed(1)}s`;
+        if (remaining <= 0) sprintTimeout();
+        else ui.timerFrame = requestAnimationFrame(tick);
+      };
+      ui.timerFrame = requestAnimationFrame(tick);
+    }
+
+    // ---------- transitions ----------
+    function showIdle(card) {
+      cancelPending();
+      ui.phase = 'idle';
+      ui.idleCard = card;
+      ui.hintOpen = false;
+      ui.banner = null;
+      renderPractice();
+    }
+
+    function showSprintEntry() {
+      showIdle(Engine.sprintUnlocked(state, getMax()) ? 'gate' : 'locked');
+    }
+
+    function nextQuestion() {
+      cancelPending();
+      ui.needsNewQuestion = false;
+      const max = getMax();
+      if (state.tier === 'sprint') {
+        if (!Engine.sprintUnlocked(state, max)) return showIdle('locked');
+        const pick = Engine.selectNextSprintFact(state, { rng: Math.random, max, current: ui.current });
+        return beginQuestion(pick);
+      }
+      const pick = Engine.selectNextFact(state, {
+        now: appNow(), rng: Math.random, max, current: ui.current, extraPractice: ui.extraPractice,
+      });
+      if (pick.done) return showIdle('done');
+      beginQuestion(pick);
+    }
+
+    function beginQuestion(pick) {
+      cancelPending();
+      ui.current = { a: pick.a, b: pick.b };
+      ui.startFact = { ...Engine.getFact(state, pick.a, pick.b) };
+      ui.input = '';
+      ui.hintUsed = false;
+      ui.interrupted = false;
+      ui.hintOpen = false;
+      ui.banner = null;
+      ui.idleCard = null;
+      ui.phase = 'answering';
+      ui.questionStart = performance.now();
+      renderPractice();
+      if (state.tier === 'sprint') startTimer();
+    }
+
+    function startSprint() {
+      if (ui.phase !== 'idle' || ui.idleCard !== 'gate') return;
+      sfx.playTap();
+      const max = getMax();
+      if (!Engine.sprintUnlocked(state, max)) return showIdle('locked');
+      const f = ui.forced;
+      ui.forced = null;
+      if (f && f.a <= max && f.b <= max && Engine.getFact(state, f.a, f.b).box >= 4) {
+        return beginQuestion({ a: f.a, b: f.b, kind: 'forced' });
+      }
+      nextQuestion();
+    }
+
+    function keepPracticing() {
+      if (ui.phase !== 'idle' || ui.idleCard !== 'done') return;
+      sfx.playTap();
+      ui.extraPractice = true;
+      nextQuestion();
+    }
+
+    // Leaving Practice (nav tab, or the page becoming hidden).
+    function leavePractice() {
+      cancelPending();
+      if (ui.phase === 'answering') {
+        if (state.tier === 'sprint') {
+          // Throw the question away with no penalty; the gate shows on return.
+          ui.phase = 'idle';
+          ui.idleCard = 'gate';
+        } else {
+          ui.interrupted = true; // keep it, but it can't count as "already known"
         }
-      } catch (e) {
-        console.warn('Could not load saved state:', e);
+      } else if (ui.phase === 'feedback' || ui.phase === 'revealing' || ui.phase === 'correcting') {
+        // The answer is already recorded.
+        ui.needsNewQuestion = true;
+        ui.phase = 'idle';
+        ui.idleCard = null;
       }
     }
 
-    function saveState() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({
-          tier: state.tier,
-          mode: state.mode,
-          customN: state.customN,
-          streak: state.streak,
-          turnCounter: state.turnCounter,
-          sprintTurnCounter: state.sprintTurnCounter,
-          facts: state.facts
-        }));
-      } catch (e) {
-        console.warn('Could not save state:', e);
+    // Returning to Practice.
+    function enterPractice() {
+      cancelPending();
+      if (state.tier === 'sprint') {
+        ui.needsNewQuestion = false;
+        return showSprintEntry();
+      }
+      if (ui.phase === 'answering' && ui.current && !ui.needsNewQuestion) {
+        renderPractice(); // resume the kept Learn question
+        return;
+      }
+      nextQuestion();
+    }
+
+    // ---------- answering ----------
+    function acceptsDigits() {
+      return ui.view === 'practice' && (ui.phase === 'answering' || ui.phase === 'correcting');
+    }
+
+    function onDigit(d) {
+      if (!acceptsDigits() || ui.input.length >= 3) return;
+      sfx.playTap();
+      ui.input += d;
+      renderAnswer();
+      const target = String(productOf(ui.current));
+      if (ui.phase === 'correcting') {
+        if (ui.input === target) finishCorrection();
+      } else if (state.tier === 'sprint' && ui.input === target) {
+        submitAnswer();
       }
     }
 
-    // --- 3. SCHEDULER & QUESTION SELECTION ---
-    function selectNextFact() {
-      const max = getMaxFactor();
-      const dueCandidates = [];
-      const newCandidates = [];
-      const fallbackCandidates = [];
+    function onBackspace() {
+      if (!acceptsDigits() || ui.input.length === 0) return;
+      sfx.playTap();
+      ui.input = ui.input.slice(0, -1);
+      renderAnswer();
+    }
+
+    function onEnter() {
+      if (ui.view !== 'practice') return;
+      if (ui.phase === 'idle') {
+        if (ui.idleCard === 'gate') startSprint();
+        else if (ui.idleCard === 'done') keepPracticing();
+      } else if (ui.phase === 'answering') {
+        submitAnswer();
+      } else if (ui.phase === 'correcting' && ui.input.length > 0) {
+        ui.input = ''; // a wrong value just clears; the right one auto-accepts
+        renderAnswer();
+      }
+    }
+
+    function submitAnswer() {
+      if (ui.phase !== 'answering' || ui.input.length === 0) return;
+      const { a, b } = ui.current;
+      const p = a * b;
+      const correct = Number(ui.input) === p;
+      const elapsedMs = performance.now() - ui.questionStart;
+      cancelPending();
 
       if (state.tier === 'sprint') {
-        for (let a = 1; a <= max; a++) {
-          for (let b = 1; b <= max; b++) {
-            const data = getFactData(a, b);
-            if (data.box >= 4) {
-              if (a === state.current.a && b === state.current.b) {
-                fallbackCandidates.push({ a, b, priority: 999 });
-                continue;
-              }
-              const sBox = data.sprintBox || 0;
-              if (sBox === 0) {
-                newCandidates.push({ a, b });
-              } else if ((data.sprintDueTurn || 0) <= state.sprintTurnCounter) {
-                dueCandidates.push({ a, b, priority: sBox });
-              } else {
-                fallbackCandidates.push({ a, b, priority: sBox });
-              }
-            }
-          }
-        }
-
-        if (dueCandidates.length > 0) {
-          dueCandidates.sort((x, y) => x.priority - y.priority);
-          const topPool = dueCandidates.slice(0, Math.min(4, dueCandidates.length));
-          return topPool[Math.floor(Math.random() * topPool.length)];
-        }
-        if (newCandidates.length > 0) {
-          return newCandidates[Math.floor(Math.random() * newCandidates.length)];
-        }
-        if (fallbackCandidates.length > 0) {
-          fallbackCandidates.sort((x, y) => x.priority - y.priority);
-          const pool = fallbackCandidates.slice(0, Math.min(5, fallbackCandidates.length));
-          return pool[Math.floor(Math.random() * pool.length)];
-        }
-        return null; // No mastered facts unlocked yet
-      }
-
-      // Learn Tier Scheduler
-      for (let a = 1; a <= max; a++) {
-        for (let b = 1; b <= max; b++) {
-          if (a === state.current.a && b === state.current.b && max > 1) continue;
-          const data = getFactData(a, b);
-          if (data.box > 0 && data.dueTurn <= state.turnCounter) {
-            dueCandidates.push({ a, b, priority: data.box });
-          } else if (data.box === 0) {
-            newCandidates.push({ a, b });
-          } else {
-            fallbackCandidates.push({ a, b, priority: data.box });
-          }
-        }
-      }
-
-      if (dueCandidates.length > 0) {
-        dueCandidates.sort((x, y) => x.priority - y.priority);
-        const topPool = dueCandidates.slice(0, Math.min(5, dueCandidates.length));
-        return topPool[Math.floor(Math.random() * topPool.length)];
-      }
-      if (newCandidates.length > 0) {
-        // Introduce smaller core factors slightly earlier while keeping variety
-        newCandidates.sort((x, y) => (x.a + x.b) - (y.a + y.b));
-        const earlyPool = newCandidates.slice(0, Math.min(10, newCandidates.length));
-        return earlyPool[Math.floor(Math.random() * earlyPool.length)];
-      }
-      if (fallbackCandidates.length > 0) {
-        fallbackCandidates.sort((x, y) => x.priority - y.priority);
-        const pool = fallbackCandidates.slice(0, Math.min(6, fallbackCandidates.length));
-        return pool[Math.floor(Math.random() * pool.length)];
-      }
-      return { a: 2, b: 3 };
-    }
-
-    function stopSprintTimer() {
-      if (state.sprintTimerFrame) {
-        cancelAnimationFrame(state.sprintTimerFrame);
-        state.sprintTimerFrame = null;
-      }
-    }
-
-    function startSprintTimer() {
-      stopSprintTimer();
-      const track = document.getElementById('sprint-timer-track');
-      const bar = document.getElementById('sprint-timer-bar');
-      const badge = document.getElementById('sprint-clock-badge');
-      track.classList.remove('hidden');
-      badge.classList.remove('hidden');
-
-      const startTime = performance.now();
-      const tick = (now) => {
-        if (state.isTransitioning || state.tier !== 'sprint') return;
-        const elapsed = now - startTime;
-        const remaining = Math.max(0, SPRINT_DURATION_MS - elapsed);
-        const pct = (remaining / SPRINT_DURATION_MS) * 100;
-
-        bar.style.width = `${pct}%`;
-        badge.textContent = `${(remaining / 1000).toFixed(1)}s`;
-
-        if (remaining <= 0) {
-          handleSprintTimeout();
+        const r = Engine.applySprintAnswer(state, { a, b, result: correct ? 'correct' : 'wrong', elapsedMs });
+        saveState();
+        if (correct) {
+          ui.phase = 'feedback';
+          sfx.playSuccess(state.streak);
+          renderPractice();
+          toast(`⚡ ${(elapsedMs / 1000).toFixed(1)}s • Box ${r.fact.sprintBox}`, 'text-amber-300');
+          announce('Correct');
+          scheduleAdvance(CONFIG.FEEDBACK_MS.sprintCorrect);
         } else {
-          state.sprintTimerFrame = requestAnimationFrame(tick);
+          reveal(false);
         }
-      };
-      state.sprintTimerFrame = requestAnimationFrame(tick);
-    }
-
-    function loadQuestion(forcedA = null, forcedB = null) {
-      stopSprintTimer();
-      state.isTransitioning = false;
-      state.input = '';
-      state.hintUsed = false;
-
-      document.getElementById('hint-drawer').classList.add('hidden');
-      document.getElementById('correction-banner').classList.add('hidden');
-      updateHeaderAndProgress();
-
-      const cardContainer = document.getElementById('card-container');
-      const lockedCard = document.getElementById('sprint-locked-card');
-      const timerTrack = document.getElementById('sprint-timer-track');
-      const clockBadge = document.getElementById('sprint-clock-badge');
-      const hintBtn = document.getElementById('hint-btn');
-
-      let nextFact = (forcedA && forcedB) ? { a: forcedA, b: forcedB } : selectNextFact();
-
-      if (state.tier === 'sprint' && !nextFact) {
-        cardContainer.classList.add('hidden');
-        lockedCard.classList.remove('hidden');
         return;
       }
 
-      lockedCard.classList.add('hidden');
-      cardContainer.classList.remove('hidden');
-
-      state.current = nextFact;
-      document.getElementById('factor-a').textContent = nextFact.a;
-      document.getElementById('factor-b').textContent = nextFact.b;
-      updateAnswerDisplay();
-
-      const data = getFactData(nextFact.a, nextFact.b);
-      const pill = document.getElementById('srs-status-pill');
-
-      if (state.tier === 'sprint') {
-        hintBtn.classList.add('hidden');
-        const sBox = data.sprintBox || 0;
-        pill.textContent = sBox === 0 ? '⚡ Sprint New' : `⚡ Sprint Box ${sBox}`;
-        pill.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/20';
-        startSprintTimer();
-      } else {
-        timerTrack.classList.add('hidden');
-        clockBadge.classList.add('hidden');
-        hintBtn.classList.remove('hidden');
-        if (data.box === 0) {
-          pill.textContent = 'New Fact';
-          pill.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/20';
-        } else if (data.box >= 4) {
-          pill.textContent = `Mastered • Box ${data.box}`;
-          pill.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/20';
-        } else {
-          pill.textContent = `Review • Box ${data.box}`;
-          pill.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/20';
-        }
-      }
-
-      state.questionStartTime = performance.now();
-    }
-
-    // --- 4. INPUT, EVALUATION & PEDAGOGICAL HINTS ---
-    function updateAnswerDisplay() {
-      const textEl = document.getElementById('answer-text');
-      const boxEl = document.getElementById('answer-display');
-      if (state.input.length === 0) {
-        textEl.textContent = '?';
-        textEl.className = 'text-slate-500';
-        boxEl.className = 'min-w-[120px] h-14 px-5 rounded-2xl bg-slate-950 border-2 border-indigo-500/50 flex items-center justify-center font-display text-3xl font-bold text-white tracking-wider shadow-inner transition';
-      } else {
-        textEl.textContent = state.input;
-        textEl.className = 'text-white';
-        boxEl.className = 'min-w-[120px] h-14 px-5 rounded-2xl bg-slate-950 border-2 border-indigo-400 flex items-center justify-center font-display text-3xl font-bold text-white tracking-wider shadow-inner transition';
-      }
-    }
-
-    function handleDigitInput(digit) {
-      if (state.isTransitioning) return;
-      if (state.tier === 'sprint' && !document.getElementById('sprint-locked-card').classList.contains('hidden')) return;
-      if (state.input.length >= 3) return;
-
-      sfx.playTap();
-      state.input += digit;
-      updateAnswerDisplay();
-
-      // In Sprint mode, auto-submit immediately once exact product digits match for zero latency
-      const expectedStr = String(state.current.a * state.current.b);
-      if (state.tier === 'sprint' && state.input === expectedStr) {
-        handleSubmit();
-      }
-    }
-
-    function handleBackspace() {
-      if (state.isTransitioning || state.input.length === 0) return;
-      sfx.playTap();
-      state.input = state.input.slice(0, -1);
-      updateAnswerDisplay();
-    }
-
-    function showFloatingToast(text, colorClass = 'text-emerald-400') {
-      const el = document.getElementById('floating-feedback');
-      el.textContent = text;
-      el.className = `pointer-events-none absolute top-12 font-display font-bold text-lg ${colorClass} animate-float`;
-      void el.offsetWidth; // Force reflow to restart animation
-      el.className = `pointer-events-none absolute top-12 font-display font-bold text-lg ${colorClass} animate-float`;
-    }
-
-    function handleSprintTimeout() {
-      if (state.isTransitioning) return;
-      state.isTransitioning = true;
-      stopSprintTimer();
-      sfx.playError();
-
-      const { a, b } = state.current;
-      const product = a * b;
-      const data = getFactData(a, b);
-      state.sprintTurnCounter++;
-      data.sprintBox = 1;
-      data.sprintDueTurn = state.sprintTurnCounter + LEITNER_INTERVALS[1];
-      state.streak = 0;
+      const r = Engine.applyLearnAnswer(state, {
+        a, b, correct, elapsedMs, hintUsed: ui.hintUsed, interrupted: ui.interrupted, now: appNow(),
+      });
       saveState();
-      updateHeaderAndProgress();
-
-      const banner = document.getElementById('correction-banner');
-      document.getElementById('correction-message').innerHTML =
-        `Time's up! Lock in <span class="font-bold text-white">${a} × ${b} = ${product}</span> — we'll test it again shortly.`;
-      banner.classList.remove('hidden');
-
-      setTimeout(() => {
-        loadQuestion();
-      }, 1700);
-    }
-
-    function handleSubmit() {
-      if (state.isTransitioning || state.input.length === 0) return;
-      state.isTransitioning = true;
-      stopSprintTimer();
-
-      const { a, b } = state.current;
-      const expected = a * b;
-      const userAns = parseInt(state.input, 10);
-      const elapsedMs = performance.now() - state.questionStartTime;
-      const data = getFactData(a, b);
-      const revData = getFactData(b, a);
-
-      const boxEl = document.getElementById('answer-display');
-
-      if (userAns === expected) {
-        state.streak++;
+      if (correct) {
+        ui.phase = 'feedback';
         sfx.playSuccess(state.streak);
-        boxEl.className = 'min-w-[120px] h-14 px-5 rounded-2xl bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center font-display text-3xl font-bold text-emerald-300 tracking-wider shadow-inner transition';
+        renderPractice();
+        toast(TOASTS[r.outcome] || 'Correct! ✓');
+        announce('Correct');
+        scheduleAdvance(CONFIG.FEEDBACK_MS.learnCorrect);
+        return;
+      }
+      const k = Engine.factKey(a, b);
+      const misses = (ui.missCounts.get(k) || 0) + 1;
+      ui.missCounts.set(k, misses);
+      ui.phase = 'correcting';
+      ui.input = '';
+      ui.banner = `Not quite! ${a} × ${b} = <span class="font-bold text-white">${p}</span>. Type ${p} to keep going.`;
+      if (misses >= 2) {
+        ui.hintOpen = true; // second miss this session: show the hint
+        ui.hintUsed = true;
+      }
+      sfx.playError();
+      renderPractice();
+      announce(`Not quite. ${a} times ${b} is ${p}. Type ${p} to keep going.`);
+    }
 
-        if (state.tier === 'sprint') {
-          state.sprintTurnCounter++;
-          const prevBox = data.sprintBox || 0;
-          const nextBox = Math.min(5, prevBox + 1);
-          data.sprintBox = nextBox;
-          data.sprintDueTurn = state.sprintTurnCounter + LEITNER_INTERVALS[nextBox];
-          data.avgMs = data.avgMs > 0 ? Math.round((data.avgMs + elapsedMs) / 2) : Math.round(elapsedMs);
+    function finishCorrection() {
+      if (ui.phase !== 'correcting') return;
+      ui.phase = 'feedback';
+      sfx.playSuccess(1);
+      renderPractice();
+      toast('Got it!');
+      announce('Correct');
+      scheduleAdvance(CONFIG.FEEDBACK_MS.learnCorrect);
+    }
 
-          // Gently reinforce commutative pair if already unlocked
-          if (a !== b && revData.box >= 4 && (revData.sprintBox || 0) < nextBox) {
-            revData.sprintBox = Math.min(5, (revData.sprintBox || 0) + 1);
-            revData.sprintDueTurn = state.sprintTurnCounter + LEITNER_INTERVALS[revData.sprintBox];
-          }
+    function sprintTimeout() {
+      if (ui.phase !== 'answering' || state.tier !== 'sprint') return;
+      const { a, b } = ui.current;
+      Engine.applySprintAnswer(state, { a, b, result: 'timeout', elapsedMs: CONFIG.SPRINT_DURATION_MS });
+      saveState();
+      reveal(true);
+    }
 
-          showFloatingToast(`⚡ ${(elapsedMs / 1000).toFixed(1)}s • Box ${nextBox}`, 'text-amber-300');
-        } else {
-          state.turnCounter++;
-          data.attempts++;
-          data.correct++;
-          data.avgMs = data.avgMs > 0 ? Math.round((data.avgMs + elapsedMs) / 2) : Math.round(elapsedMs);
+    function reveal(timedOut) {
+      cancelPending();
+      const { a, b } = ui.current;
+      const p = a * b;
+      const timeUp = timedOut && ui.input.length === 0;
+      ui.phase = 'revealing';
+      ui.banner = `${timeUp ? "Time's up!" : 'Not quite!'} ${a} × ${b} = <span class="font-bold text-white">${p}</span>`;
+      sfx.playError();
+      renderPractice();
+      announce(timeUp ? `Time's up. ${a} times ${b} is ${p}.` : `Not quite. ${a} times ${b} is ${p}.`);
+      scheduleAdvance(CONFIG.FEEDBACK_MS.sprintReveal);
+    }
 
-          // Fast recall (< 4.5s without hint) promotes faster
-          const fastRecall = !state.hintUsed && elapsedMs < 4500;
-          const jump = fastRecall && data.box < 3 ? 2 : 1;
-          data.box = Math.min(5, data.box + jump);
-          data.dueTurn = state.turnCounter + LEITNER_INTERVALS[data.box];
+    function toggleHint() {
+      if (ui.phase !== 'answering' || state.tier !== 'learn') return;
+      sfx.playTap();
+      ui.hintOpen = !ui.hintOpen;
+      if (ui.hintOpen) ui.hintUsed = true;
+      renderHint();
+    }
 
-          // Commutative pairing boost
-          if (a !== b && revData.box < data.box) {
-            revData.box = Math.min(5, revData.box + 1);
-            revData.dueTurn = state.turnCounter + LEITNER_INTERVALS[revData.box];
-          }
+    // ---------- navigation ----------
+    function showView(tab) {
+      ui.view = tab;
+      ['practice', 'heatmap', 'settings'].forEach((v) => {
+        $(`view-${v}`).classList.toggle('hidden', v !== tab);
+      });
+      document.querySelectorAll('.nav-tab').forEach((btn) => {
+        btn.className = btn.dataset.tab === tab
+          ? 'nav-tab flex flex-col items-center justify-center py-1.5 rounded-xl bg-indigo-500/15 text-indigo-400 font-semibold transition'
+          : 'nav-tab flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 font-semibold transition';
+      });
+    }
 
-          const label = data.box >= 4 ? 'Mastered! ★' : (fastRecall ? 'Fast! +2 Box' : 'Nice! +1 Box');
-          showFloatingToast(label, 'text-emerald-400');
-        }
-
-        saveState();
-        updateHeaderAndProgress();
-
-        setTimeout(() => {
-          loadQuestion();
-        }, state.tier === 'sprint' ? 450 : 600);
-      } else {
-        // Gentle, supportive error handling (no negative buzzers or red shakes)
-        sfx.playError();
-        state.streak = 0;
-        boxEl.className = 'min-w-[120px] h-14 px-5 rounded-2xl bg-sky-500/20 border-2 border-sky-400 flex items-center justify-center font-display text-3xl font-bold text-sky-200 tracking-wider shadow-inner transition';
-
-        if (state.tier === 'sprint') {
-          state.sprintTurnCounter++;
-          data.sprintBox = 1;
-          data.sprintDueTurn = state.sprintTurnCounter + LEITNER_INTERVALS[1];
-        } else {
-          state.turnCounter++;
-          data.attempts++;
-          data.box = 1;
-          data.dueTurn = state.turnCounter + LEITNER_INTERVALS[1];
-        }
-
-        saveState();
-        updateHeaderAndProgress();
-
-        const banner = document.getElementById('correction-banner');
-        document.getElementById('correction-message').innerHTML =
-          `Keep building that memory! <span class="font-bold text-white">${a} × ${b} = ${expected}</span>. We'll revisit this soon!`;
-        banner.classList.remove('hidden');
-
-        setTimeout(() => {
-          loadQuestion();
-        }, 1650);
+    function switchTab(tab) {
+      const was = ui.view;
+      if (tab === was) return;
+      sfx.playTap();
+      if (was === 'practice') leavePractice();
+      showView(tab);
+      if (tab === 'heatmap') {
+        ui.heatmapTier = state.tier;
+        renderHeatmap();
+      } else if (tab === 'settings') {
+        $('reset-confirm-box').classList.add('hidden');
+        $('reset-done-msg').classList.add('hidden');
+        syncSettingsUI();
+      } else if (tab === 'practice') {
+        enterPractice();
       }
     }
 
-    function showHint() {
-      state.hintUsed = true;
-      const { a, b } = state.current;
-      const drawer = document.getElementById('hint-drawer');
-      const strategyText = document.getElementById('hint-strategy-text');
-      const gridContainer = document.getElementById('dot-grid-container');
+    function setTier(tier) {
+      if (state.tier === tier) {
+        if (ui.view !== 'practice') switchTab('practice');
+        return;
+      }
+      sfx.playTap();
+      if (ui.view === 'practice') leavePractice();
+      cancelPending();
+      state.tier = tier;
+      saveState();
+      showView('practice');
+      ui.needsNewQuestion = false;
+      if (tier === 'sprint') showSprintEntry();
+      else nextQuestion();
+    }
 
-      // Generate mental math decomposition strategy
-      let trick = '';
-      if (a === 1 || b === 1) {
-        trick = `Identity rule: Anything times 1 stays itself (${a * b}).`;
-      } else if (a === 2 || b === 2) {
-        const other = a === 2 ? b : a;
-        trick = `Doubling trick: Just add ${other} + ${other} = ${other * 2}.`;
-      } else if (a === 5 || b === 5) {
-        const other = a === 5 ? b : a;
-        trick = `Fives trick: Half of ${other} × 10 → half of ${other * 10} is ${other * 5}.`;
-      } else if (a === 9 || b === 9) {
-        const other = a === 9 ? b : a;
-        trick = `Nines trick: (${other} × 10) − ${other} = ${other * 10} − ${other} = ${other * 9}.`;
-      } else if (b > 5) {
-        trick = `Split ${b} into 5 + ${b - 5}: (${a} × 5) + (${a} × ${b - 5}) = ${a * 5} + ${a * (b - 5)}.`;
-      } else if (a > 5) {
-        trick = `Split ${a} into 5 + ${a - 5}: (5 × ${b}) + (${a - 5} × ${b}) = ${5 * b} + ${(a - 5) * b}.`;
+    function drill(a, b, tier) {
+      sfx.playTap();
+      cancelPending();
+      state.tier = tier;
+      saveState();
+      showView('practice');
+      ui.needsNewQuestion = false;
+      if (tier === 'learn') {
+        beginQuestion({ a, b, kind: 'forced' });
       } else {
-        trick = `Visual array: ${a} rows of ${b} dots (${Array(a).fill(b).join(' + ')}).`;
+        ui.forced = { a, b };
+        showSprintEntry();
+      }
+    }
+
+    // Settings only change state; the next visit to Practice picks a fresh question.
+    function settingsChanged() {
+      saveState();
+      syncSettingsUI();
+      ui.needsNewQuestion = true;
+    }
+
+    function resetProgress() {
+      cancelPending();
+      state.facts = {};
+      state.streak = 0;
+      state.learnTurn = 0;
+      state.sprintTurn = 0;
+      state.today = null;
+      Engine.rollToday(state, appNow());
+      state.tier = 'learn';
+      saveState();
+      ui.phase = 'idle';
+      ui.idleCard = null;
+      ui.current = null;
+      ui.forced = null;
+      ui.extraPractice = false;
+      ui.missCounts.clear();
+      ui.needsNewQuestion = true;
+      syncSettingsUI();
+    }
+
+    // ===================== RENDERING =====================
+    const PILL = {
+      indigo: 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/20',
+      purple: 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/20',
+      emerald: 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/20',
+      amber: 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/20',
+    };
+    const ANSWER_BASE = 'min-w-[120px] h-14 px-5 rounded-2xl flex items-center justify-center font-display text-3xl font-bold tracking-wider shadow-inner transition';
+
+    function renderHeader() {
+      const max = getMax();
+      const c = Engine.masteryCounts(state, max, appNow());
+      $('streak-display').textContent = state.streak;
+      $('mode-badge').textContent = state.mode === 'easy' ? 'Easy (1–9)' : `Hard (1–${state.customN})`;
+
+      const learnBtn = $('tier-learn-btn');
+      const sprintBtn = $('tier-sprint-btn');
+      const sprint = state.tier === 'sprint';
+      learnBtn.className = sprint
+        ? 'px-2.5 py-1 rounded-full text-[11px] font-bold text-slate-400 hover:text-white transition'
+        : 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-600 text-white transition';
+      sprintBtn.className = sprint
+        ? 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500 text-slate-950 transition flex items-center gap-1'
+        : 'px-2.5 py-1 rounded-full text-[11px] font-bold text-slate-400 hover:text-white transition flex items-center gap-1';
+
+      const stats = $('mastery-stats');
+      const bar = $('mastery-bar');
+      if (sprint) {
+        $('mastery-label').textContent = 'Sprint Automaticity';
+        stats.textContent = `Instant ${c.instant} / ${c.unlocked}`;
+        stats.className = 'text-amber-400 font-semibold';
+        bar.style.width = `${c.unlocked > 0 ? Math.round((c.instant / c.unlocked) * 100) : 0}%`;
+        bar.className = 'h-full bg-gradient-to-r from-amber-400 to-emerald-400 rounded-full transition-all duration-500';
+      } else {
+        $('mastery-label').textContent = 'Deck Mastery';
+        stats.textContent = `Mastered ${c.mastered} / ${c.total}`;
+        stats.className = 'text-indigo-400 font-semibold';
+        bar.style.width = `${Math.round((c.mastered / c.total) * 100)}%`;
+        bar.className = 'h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-emerald-400 rounded-full transition-all duration-500';
+      }
+      return c;
+    }
+
+    function renderPractice() {
+      const c = renderHeader();
+      const which = ui.phase === 'idle' && ui.idleCard ? ui.idleCard : 'question';
+      $('card-container').classList.toggle('hidden', which !== 'question');
+      $('sprint-gate-card').classList.toggle('hidden', which !== 'gate');
+      $('sprint-locked-card').classList.toggle('hidden', which !== 'locked');
+      $('daily-done-card').classList.toggle('hidden', which !== 'done');
+
+      if (which === 'locked') {
+        const ready = Math.min(c.unlocked, CONFIG.SPRINT_MIN_POOL);
+        $('locked-progress-text').textContent = `${ready} / ${CONFIG.SPRINT_MIN_POOL} facts ready`;
+        $('locked-progress-bar').style.width = `${Math.round((ready / CONFIG.SPRINT_MIN_POOL) * 100)}%`;
+        return;
+      }
+      if (which === 'done') {
+        const t = state.today;
+        const facts = t.answered === 1 ? 'fact' : 'facts';
+        const ones = t.learned === 1 ? 'new one' : 'new ones';
+        $('daily-done-text').textContent =
+          `You answered ${t.answered} ${facts} and mastered ${t.learned} ${ones}. Come back tomorrow to lock them in!`;
+        $('done-sprint-btn').classList.toggle('hidden', !Engine.sprintUnlocked(state, getMax()));
+        return;
+      }
+      if (which === 'gate') return;
+      if (!ui.current) return;
+
+      const { a, b } = ui.current;
+      $('factor-a').textContent = a;
+      $('factor-b').textContent = b;
+
+      const sprint = state.tier === 'sprint';
+      const pill = $('srs-status-pill');
+      const f = ui.startFact || Engine.getFact(state, a, b);
+      if (sprint) {
+        pill.textContent = f.sprintBox === 0 ? '⚡ Sprint New' : `⚡ Sprint Box ${f.sprintBox}`;
+        pill.className = PILL.amber;
+      } else if (f.box === 0) {
+        pill.textContent = 'New Fact';
+        pill.className = PILL.indigo;
+      } else if (f.box <= 2) {
+        pill.textContent = `Learning • Box ${f.box}`;
+        pill.className = PILL.purple;
+      } else if (f.box === 3) {
+        pill.textContent = 'Check-in • Box 3';
+        pill.className = PILL.purple;
+      } else {
+        pill.textContent = `Mastered • Box ${f.box}`;
+        pill.className = PILL.emerald;
       }
 
-      strategyText.textContent = trick;
-      gridContainer.innerHTML = '';
+      $('sprint-timer-track').classList.toggle('hidden', !sprint);
+      $('sprint-clock-badge').classList.toggle('hidden', !sprint);
+      $('hint-btn').classList.toggle('hidden', sprint || ui.phase === 'correcting' || ui.phase === 'revealing');
 
-      // Render compact color-coded visual dot array (capped at 12x12 for mobile legibility)
-      const rows = Math.min(a, 10);
-      const cols = Math.min(b, 12);
-      for (let r = 0; r < rows; r++) {
-        const rowDiv = document.createElement('div');
-        rowDiv.className = 'flex items-center gap-1';
-        for (let c = 0; c < cols; c++) {
-          const dot = document.createElement('span');
-          const isHighlight = (c < 5 && b > 5) || (r < 5 && a > 5 && b <= 5);
-          dot.className = `w-2 h-2 rounded-full ${isHighlight ? 'bg-indigo-400' : 'bg-amber-400'}`;
-          rowDiv.appendChild(dot);
-        }
-        gridContainer.appendChild(rowDiv);
+      const banner = $('correction-banner');
+      if (ui.banner) {
+        $('correction-message').innerHTML = ui.banner;
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
       }
+      renderHint();
+      renderAnswer();
+    }
 
+    function renderAnswer() {
+      const textEl = $('answer-text');
+      const boxEl = $('answer-display');
+      textEl.textContent = ui.input.length ? ui.input : '?';
+      textEl.className = ui.input.length ? '' : 'text-slate-500';
+      let look;
+      if (ui.phase === 'feedback') look = 'bg-emerald-500/20 border-2 border-emerald-400 text-emerald-300';
+      else if (ui.phase === 'revealing') look = 'bg-sky-500/20 border-2 border-sky-400 text-sky-200';
+      else if (ui.phase === 'correcting') look = 'bg-slate-950 border-2 border-sky-400 text-white';
+      else look = `bg-slate-950 border-2 ${ui.input.length ? 'border-indigo-400' : 'border-indigo-500/50'} text-white`;
+      boxEl.className = `${ANSWER_BASE} ${look}`;
+    }
+
+    function renderHint() {
+      const drawer = $('hint-drawer');
+      if (!ui.hintOpen || !ui.current || state.tier !== 'learn') {
+        drawer.classList.add('hidden');
+        return;
+      }
+      const hint = Engine.getHint(state, ui.current.a, ui.current.b);
+      $('hint-strategy-text').textContent = hint.text;
+      renderHintVisual($('dot-grid-container'), hint.visual);
       drawer.classList.remove('hidden');
     }
 
-    function updateHeaderAndProgress() {
-      const max = getMaxFactor();
-      const totalFacts = max * max;
-      let learnMastered = 0;
-      let sprintMastered = 0;
-
-      for (let a = 1; a <= max; a++) {
-        for (let b = 1; b <= max; b++) {
-          const d = getFactData(a, b);
-          if (d.box >= 4) learnMastered++;
-          if (d.box >= 4 && (d.sprintBox || 0) >= 4) sprintMastered++;
-        }
-      }
-
-      document.getElementById('streak-display').textContent = state.streak;
-      document.getElementById('mode-badge').textContent =
-        state.mode === 'easy' ? 'Easy (1–9)' : `Hard (1–${state.customN})`;
-
-      const learnBtn = document.getElementById('tier-learn-btn');
-      const sprintBtn = document.getElementById('tier-sprint-btn');
-      const masteryLabel = document.getElementById('mastery-label');
-      const masteryStats = document.getElementById('mastery-stats');
-      const masteryBar = document.getElementById('mastery-bar');
-
-      if (state.tier === 'sprint') {
-        learnBtn.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold text-slate-400 hover:text-white transition';
-        sprintBtn.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500 text-slate-950 transition flex items-center gap-1';
-        masteryLabel.textContent = 'Sprint Automaticity';
-        masteryStats.textContent = `${sprintMastered} / ${learnMastered} Instant`;
-        masteryStats.className = 'text-amber-400 font-semibold';
-        const pct = learnMastered > 0 ? Math.round((sprintMastered / learnMastered) * 100) : 0;
-        masteryBar.style.width = `${pct}%`;
-        masteryBar.className = 'h-full bg-gradient-to-r from-amber-400 to-emerald-400 rounded-full transition-all duration-500';
-      } else {
-        learnBtn.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-600 text-white transition';
-        sprintBtn.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold text-slate-400 hover:text-white transition flex items-center gap-1';
-        masteryLabel.textContent = 'Deck Mastery';
-        masteryStats.textContent = `${learnMastered} / ${totalFacts} Mastered`;
-        masteryStats.className = 'text-indigo-400 font-semibold';
-        const pct = Math.round((learnMastered / totalFacts) * 100);
-        masteryBar.style.width = `${pct}%`;
-        masteryBar.className = 'h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-emerald-400 rounded-full transition-all duration-500';
-      }
+    function renderHintVisual(container, visual) {
+      container.innerHTML = '';
     }
 
-    // --- 5. HEATMAP RENDERER ---
-    function renderHeatmap() {
-      const max = getMaxFactor();
-      document.getElementById('heatmap-range-label').textContent = `1×1 to ${max}×${max}`;
+    function toast(text, colorClass = 'text-emerald-400') {
+      const el = $('floating-feedback');
+      el.textContent = text;
+      el.className = `pointer-events-none absolute top-12 font-display font-bold text-lg ${colorClass}`;
+      void el.offsetWidth; // restart the animation
+      el.className = `pointer-events-none absolute top-12 font-display font-bold text-lg ${colorClass} animate-float`;
+    }
 
-      const isSprintMap = state.heatmapTier === 'sprint';
-      const learnTab = document.getElementById('hm-tier-learn');
-      const sprintTab = document.getElementById('hm-tier-sprint');
-      const legend = document.getElementById('heatmap-legend');
-      const subtitle = document.getElementById('heatmap-subtitle');
+    function announce(text) {
+      // Filled in with the aria-live region in M3.
+    }
 
-      if (isSprintMap) {
-        learnTab.className = 'py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition';
-        sprintTab.className = 'py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition';
-        subtitle.textContent = 'Facts reach Sprint once mastered (Box 4+) in Learn Mode. Tap an unlocked tile to drill.';
-        legend.innerHTML = `
-          <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-slate-900 border border-slate-800 inline-block"></span> Locked</span>
-          <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-sky-500/80 inline-block"></span> Unlocked (Box 0-1)</span>
-          <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-400/90 inline-block"></span> Fast (Box 2-3)</span>
-          <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-400 inline-block"></span> Instant (Box 4+)</span>
-        `;
-      } else {
-        learnTab.className = 'py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition';
-        sprintTab.className = 'py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition';
-        subtitle.textContent = 'Tap any cell to inspect its Leitner spaced-repetition box or practice it immediately.';
-        legend.innerHTML = `
-          <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-slate-800 border border-slate-700 inline-block"></span> Unseen</span>
-          <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-rose-500/80 inline-block"></span> Learning (Box 1)</span>
-          <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-400/90 inline-block"></span> Reviewing (Box 2-3)</span>
-          <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-400 inline-block"></span> Mastered (Box 4+)</span>
-        `;
+    function renderSoundToggle() {
+      $('sound-on-icon').classList.toggle('hidden', !state.soundOn);
+      $('sound-off-icon').classList.toggle('hidden', state.soundOn);
+    }
+
+    // ---------- Mastery Map ----------
+    const LEGEND_LEARN = `
+      <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-slate-800 border border-slate-700 inline-block"></span> Unseen</span>
+      <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-rose-500/80 inline-block"></span> Learning (Box 1)</span>
+      <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-400/90 inline-block"></span> Reviewing (Box 2–3)</span>
+      <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-400 inline-block"></span> Mastered (Box 4–5)</span>`;
+    const LEGEND_SPRINT = `
+      <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-slate-900 border border-slate-800 inline-block"></span> Locked</span>
+      <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-sky-500/80 inline-block"></span> Unlocked (Box 0–1)</span>
+      <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-400/90 inline-block"></span> Fast (Box 2–3)</span>
+      <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-400 inline-block"></span> Instant (Box 4–5)</span>`;
+
+    function cellLook(f, sprintMap) {
+      if (sprintMap) {
+        if (f.box < 4) return { cls: 'bg-slate-900/70 text-slate-600 border-slate-800/80', label: 'locked' };
+        if (f.sprintBox <= 1) return { cls: 'bg-sky-500/85 text-white border-sky-400', label: 'unlocked' };
+        if (f.sprintBox <= 3) return { cls: 'bg-amber-400/90 text-slate-950 border-amber-300', label: 'fast' };
+        return { cls: 'bg-emerald-400 text-slate-950 border-emerald-300', label: 'instant' };
       }
+      if (f.box === 0) return { cls: 'bg-slate-800/80 text-slate-400 border-slate-700/60', label: 'unseen' };
+      if (f.box === 1) return { cls: 'bg-rose-500/85 text-white border-rose-400', label: 'learning' };
+      if (f.box <= 3) return { cls: 'bg-amber-400/90 text-slate-950 border-amber-300', label: 'reviewing' };
+      return { cls: 'bg-emerald-400 text-slate-950 border-emerald-300', label: 'mastered' };
+    }
 
-      const grid = document.getElementById('heatmap-grid');
+    function renderHeatmap() {
+      const max = getMax();
+      $('heatmap-range-label').textContent = `1×1 to ${max}×${max}`;
+      const sprintMap = ui.heatmapTier === 'sprint';
+      $('hm-tier-learn').className = sprintMap
+        ? 'py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition'
+        : 'py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition';
+      $('hm-tier-sprint').className = sprintMap
+        ? 'py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition'
+        : 'py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition';
+      $('heatmap-subtitle').textContent = sprintMap
+        ? 'Facts join Sprint once they are Mastered in Learn. Tap a square to see it, or to practice it.'
+        : 'Tap any square to see how well you know it, or to practice it now.';
+      $('heatmap-legend').innerHTML = sprintMap ? LEGEND_SPRINT : LEGEND_LEARN;
+
+      const grid = $('heatmap-grid');
       grid.innerHTML = '';
-
-      // Grid columns: header column + max columns
       grid.style.gridTemplateColumns = `repeat(${max + 1}, minmax(26px, 1fr))`;
+      const head = 'hm-sticky aspect-square flex items-center justify-center text-[11px] font-display font-bold text-slate-400';
 
-      // Top-left corner cell
       const corner = document.createElement('div');
-      corner.className = 'aspect-square flex items-center justify-center text-[10px] font-bold text-slate-500';
+      corner.className = 'hm-sticky hm-corner aspect-square flex items-center justify-center text-[10px] font-bold text-slate-500';
       corner.textContent = '×';
       grid.appendChild(corner);
-
-      // Column headers
       for (let col = 1; col <= max; col++) {
         const th = document.createElement('div');
-        th.className = 'aspect-square flex items-center justify-center text-[11px] font-display font-bold text-slate-400';
+        th.className = `${head} hm-top`;
         th.textContent = col;
         grid.appendChild(th);
       }
-
-      // Rows
       for (let row = 1; row <= max; row++) {
         const rh = document.createElement('div');
-        rh.className = 'aspect-square flex items-center justify-center text-[11px] font-display font-bold text-slate-400';
+        rh.className = `${head} hm-left`;
         rh.textContent = row;
         grid.appendChild(rh);
-
         for (let col = 1; col <= max; col++) {
-          const data = getFactData(row, col);
+          const look = cellLook(Engine.getFact(state, row, col), sprintMap);
           const cell = document.createElement('button');
-
-          let bgClass = 'bg-slate-800/80 text-slate-400 border-slate-700/60';
-          if (isSprintMap) {
-            if (data.box < 4) {
-              bgClass = 'bg-slate-900/70 text-slate-600 border-slate-800/80';
-            } else if ((data.sprintBox || 0) <= 1) {
-              bgClass = 'bg-sky-500/85 text-white border-sky-400';
-            } else if (data.sprintBox === 2 || data.sprintBox === 3) {
-              bgClass = 'bg-amber-400/90 text-slate-950 border-amber-300';
-            } else {
-              bgClass = 'bg-emerald-400 text-slate-950 border-emerald-300';
-            }
-          } else {
-            if (data.box === 1) bgClass = 'bg-rose-500/85 text-white border-rose-400';
-            else if (data.box === 2 || data.box === 3) bgClass = 'bg-amber-400/90 text-slate-950 border-amber-300';
-            else if (data.box >= 4) bgClass = 'bg-emerald-400 text-slate-950 border-emerald-300';
-          }
-
-          cell.className = `aspect-square rounded-md border text-[10px] font-bold flex items-center justify-center transition active:scale-90 ${bgClass}`;
+          cell.className = `aspect-square rounded-md border text-[10px] font-bold flex items-center justify-center transition active:scale-90 ${look.cls}`;
           cell.textContent = row * col;
           cell.addEventListener('click', () => inspectCell(row, col));
           grid.appendChild(cell);
         }
       }
+      resetInspector();
     }
+
+    function resetInspector() {
+      $('inspector-title').textContent = 'Select a tile';
+      $('inspector-meta').textContent = 'Tap any square in the grid above';
+      $('inspector-practice-btn').classList.add('hidden');
+    }
+
+    function localDayDiff(fromMs, toMs) {
+      const d0 = new Date(fromMs); d0.setHours(0, 0, 0, 0);
+      const d1 = new Date(toMs); d1.setHours(0, 0, 0, 0);
+      return Math.round((d1 - d0) / DAY);
+    }
+
+    function nextCheckText(f, now) {
+      if (f.box <= 2) return 'in the practice queue';
+      if (now >= f.dueAt) return 'due now';
+      const days = localDayDiff(now, f.dueAt);
+      if (days <= 0) return 'check-in later today';
+      if (days === 1) return 'check-in tomorrow';
+      return `check-in in ${days} days`;
+    }
+
+    const BOX_NAMES = ['Unseen', 'Box 1 (Learning)', 'Box 2 (Reviewing)', 'Box 3 (Reviewing)', 'Box 4 (Mastered)', 'Box 5 (Mastered)'];
+    const SPRINT_NAMES = ['Unlocked (New)', 'Sprint Box 1', 'Sprint Box 2', 'Sprint Box 3', 'Sprint Box 4 (Instant)', 'Sprint Box 5 (Instant)'];
+    const BTN_INDIGO = 'shrink-0 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white transition active:scale-95';
+    const BTN_AMBER = 'shrink-0 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-bold text-slate-950 transition active:scale-95';
 
     function inspectCell(a, b) {
       sfx.playTap();
-      const data = getFactData(a, b);
-      const isSprintMap = state.heatmapTier === 'sprint';
-      const drillBtn = document.getElementById('inspector-practice-btn');
-      drillBtn.classList.remove('hidden');
+      const f = Engine.getFact(state, a, b);
+      const btn = $('inspector-practice-btn');
+      btn.classList.remove('hidden');
+      $('inspector-title').textContent = `${a} × ${b} = ${a * b}`;
+      const meta = $('inspector-meta');
 
-      document.getElementById('inspector-title').textContent = `${a} × ${b} = ${a * b}`;
-
-      if (isSprintMap) {
-        if (data.box < 4) {
-          document.getElementById('inspector-meta').textContent = `Locked • Reach Learn Box 4 first (Currently Box ${data.box})`;
-          drillBtn.textContent = 'Learn Fact';
-          drillBtn.className = 'px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white transition active:scale-95';
-          drillBtn.onclick = () => {
-            state.tier = 'learn';
-            saveState();
-            switchTab('practice');
-            loadQuestion(a, b);
-          };
+      if (ui.heatmapTier === 'sprint') {
+        if (f.box < 4) {
+          meta.textContent = `Locked • Reach Learn Box 4 first (now Box ${f.box})`;
+          btn.textContent = 'Learn Fact';
+          btn.className = BTN_INDIGO;
+          btn.onclick = () => drill(a, b, 'learn');
         } else {
-          const sprintNames = ['Unlocked (New)', 'Sprint Box 1', 'Sprint Box 2', 'Sprint Box 3', 'Sprint Box 4 (Fast)', 'Sprint Box 5 (Instant)'];
-          const speedStr = data.avgMs > 0 ? ` • Avg ${(data.avgMs / 1000).toFixed(1)}s` : '';
-          document.getElementById('inspector-meta').textContent = `${sprintNames[Math.min(5, data.sprintBox || 0)]}${speedStr}`;
-          drillBtn.textContent = '⚡ Sprint Fact';
-          drillBtn.className = 'px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-bold text-slate-950 transition active:scale-95';
-          drillBtn.onclick = () => {
-            state.tier = 'sprint';
-            saveState();
-            switchTab('practice');
-            loadQuestion(a, b);
-          };
+          const speed = f.sprintMs > 0 ? ` • Avg ${(f.sprintMs / 1000).toFixed(1)}s` : '';
+          meta.textContent = `${SPRINT_NAMES[f.sprintBox]}${speed}`;
+          btn.textContent = '⚡ Sprint Fact';
+          btn.className = BTN_AMBER;
+          btn.onclick = () => drill(a, b, 'sprint');
         }
         return;
       }
-
-      const statusNames = ['Unseen', 'Box 1 (Learning)', 'Box 2 (Reviewing)', 'Box 3 (Consolidating)', 'Box 4 (Strong)', 'Box 5 (Mastered)'];
-      const acc = data.attempts > 0 ? `${Math.round((data.correct / data.attempts) * 100)}% accuracy` : 'Not practiced yet';
-      document.getElementById('inspector-meta').textContent = `${statusNames[Math.min(5, data.box)]} • ${acc}`;
-
-      drillBtn.textContent = 'Drill Fact';
-      drillBtn.className = 'px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white transition active:scale-95';
-      drillBtn.onclick = () => {
-        state.tier = 'learn';
-        saveState();
-        switchTab('practice');
-        loadQuestion(a, b);
-      };
-    }
-
-    // --- 6. NAVIGATION & SETTINGS LOGIC ---
-    function switchTab(tabName) {
-      sfx.playTap();
-      if (tabName !== 'practice') {
-        stopSprintTimer();
-      }
-      const views = ['practice', 'heatmap', 'settings'];
-      views.forEach(v => {
-        const el = document.getElementById(`view-${v}`);
-        if (v === tabName) el.classList.remove('hidden');
-        else el.classList.add('hidden');
-      });
-
-      document.querySelectorAll('.nav-tab').forEach(btn => {
-        if (btn.dataset.tab === tabName) {
-          btn.className = 'nav-tab flex flex-col items-center justify-center py-1.5 rounded-xl bg-indigo-500/15 text-indigo-400 font-semibold transition';
-        } else {
-          btn.className = 'nav-tab flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 font-semibold transition';
-        }
-      });
-
-      if (tabName === 'heatmap') {
-        state.heatmapTier = state.tier;
-        renderHeatmap();
-      } else if (tabName === 'practice') {
-        loadQuestion();
-      }
-    }
-
-    function syncSettingsUI() {
-      const easyBtn = document.getElementById('select-easy-btn');
-      const hardCard = document.getElementById('hard-mode-card');
-      const easyCheck = document.getElementById('easy-check');
-      const hardCheck = document.getElementById('hard-check');
-
-      document.getElementById('n-slider').value = state.customN;
-      document.getElementById('n-value-display').textContent = state.customN;
-
-      if (state.mode === 'easy') {
-        easyBtn.className = 'text-left p-4 rounded-2xl border-2 border-indigo-500 bg-indigo-500/10 transition';
-        hardCard.className = 'p-4 rounded-2xl border-2 border-slate-800 bg-slate-950/60 transition';
-        easyCheck.classList.remove('hidden');
-        hardCheck.classList.add('hidden');
+      if (f.attempts === 0 && f.box === 0) {
+        meta.textContent = 'Unseen • Not practiced yet';
       } else {
-        easyBtn.className = 'text-left p-4 rounded-2xl border-2 border-slate-800 bg-slate-950/60 transition';
-        hardCard.className = 'p-4 rounded-2xl border-2 border-purple-500 bg-purple-500/10 transition';
-        easyCheck.classList.add('hidden');
-        hardCheck.classList.remove('hidden');
+        const parts = [BOX_NAMES[f.box]];
+        if (f.attempts > 0) parts.push(`${Math.round((f.correct / f.attempts) * 100)}% accuracy`);
+        if (f.box > 0) parts.push(nextCheckText(f, appNow()));
+        meta.textContent = parts.join(' • ');
       }
-      updateHeaderAndProgress();
+      btn.textContent = 'Drill Fact';
+      btn.className = BTN_INDIGO;
+      btn.onclick = () => drill(a, b, 'learn');
     }
 
-    // --- 7. EVENT LISTENERS ---
+    // ---------- Settings ----------
+    function syncSettingsUI() {
+      $('n-slider').value = state.customN;
+      $('n-value-display').textContent = state.customN;
+      const easy = state.mode === 'easy';
+      $('select-easy-btn').className = easy
+        ? 'text-left p-4 rounded-2xl border-2 border-indigo-500 bg-indigo-500/10 transition'
+        : 'text-left p-4 rounded-2xl border-2 border-slate-800 bg-slate-950/60 transition';
+      $('hard-mode-card').className = easy
+        ? 'p-4 rounded-2xl border-2 border-slate-800 bg-slate-950/60 transition'
+        : 'p-4 rounded-2xl border-2 border-purple-500 bg-purple-500/10 transition';
+      $('easy-check').classList.toggle('hidden', !easy);
+      $('hard-check').classList.toggle('hidden', easy);
+      renderHeader();
+    }
+
+    // ===================== WIRING =====================
     window.addEventListener('DOMContentLoaded', () => {
-      loadState();
+      state = loadState(appNow());
+      saveState();
+      sfx.enabled = state.soundOn;
+      renderSoundToggle();
       syncSettingsUI();
-      loadQuestion();
+      showView('practice');
+      if (state.tier === 'sprint') showSprintEntry(); // the timer never starts without a tap
+      else nextQuestion();
 
-      // Numpad clicks
-      document.querySelectorAll('.num-btn').forEach(btn => {
-        btn.addEventListener('click', () => handleDigitInput(btn.dataset.key));
+      // Numpad
+      document.querySelectorAll('.num-btn').forEach((btn) => {
+        btn.addEventListener('click', () => onDigit(btn.dataset.key));
       });
-      document.getElementById('btn-backspace').addEventListener('click', handleBackspace);
-      document.getElementById('btn-submit').addEventListener('click', handleSubmit);
+      $('btn-backspace').addEventListener('click', onBackspace);
+      $('btn-submit').addEventListener('click', onEnter);
 
-      // Physical Keyboard Support (for desktop/tablet keyboards)
+      // Physical keyboard
       window.addEventListener('keydown', (e) => {
-        if (document.getElementById('view-practice').classList.contains('hidden')) return;
-        if (e.key >= '0' && e.key <= '9') {
-          handleDigitInput(e.key);
+        if (ui.view !== 'practice' || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key >= '0' && e.key <= '9' && e.key.length === 1) {
+          onDigit(e.key);
         } else if (e.key === 'Backspace') {
-          handleBackspace();
+          e.preventDefault();
+          onBackspace();
         } else if (e.key === 'Enter') {
           e.preventDefault();
-          handleSubmit();
+          onEnter();
         }
       });
 
-      // Hint Button
-      document.getElementById('hint-btn').addEventListener('click', () => {
-        sfx.playTap();
-        showHint();
+      // Practice cards
+      $('hint-btn').addEventListener('click', toggleHint);
+      $('sprint-start-btn').addEventListener('click', startSprint);
+      $('keep-practicing-btn').addEventListener('click', keepPracticing);
+      $('done-sprint-btn').addEventListener('click', () => setTier('sprint'));
+      $('return-to-learn-btn').addEventListener('click', () => setTier('learn'));
+
+      // Page hidden / shown
+      document.addEventListener('visibilitychange', () => {
+        if (ui.view !== 'practice') return;
+        if (document.visibilityState === 'hidden') leavePractice();
+        else enterPractice();
       });
 
-      // Sound Toggle
-      document.getElementById('sound-toggle').addEventListener('click', () => {
-        sfx.enabled = !sfx.enabled;
-        document.getElementById('sound-on-icon').classList.toggle('hidden', !sfx.enabled);
-        document.getElementById('sound-off-icon').classList.toggle('hidden', sfx.enabled);
+      // Sound toggle (saved)
+      $('sound-toggle').addEventListener('click', () => {
+        state.soundOn = !state.soundOn;
+        sfx.enabled = state.soundOn;
+        saveState();
+        renderSoundToggle();
         if (sfx.enabled) sfx.playTap();
       });
 
-      // Tier Switcher (Learn vs. Automaticity Sprint)
-      document.getElementById('tier-learn-btn').addEventListener('click', () => {
-        if (state.tier === 'learn') return;
-        sfx.playTap();
-        state.tier = 'learn';
-        saveState();
-        switchTab('practice');
-      });
+      // Tier switcher
+      $('tier-learn-btn').addEventListener('click', () => setTier('learn'));
+      $('tier-sprint-btn').addEventListener('click', () => setTier('sprint'));
 
-      document.getElementById('tier-sprint-btn').addEventListener('click', () => {
-        if (state.tier === 'sprint') return;
-        sfx.playTap();
-        state.tier = 'sprint';
-        saveState();
-        switchTab('practice');
-      });
-
-      document.getElementById('return-to-learn-btn').addEventListener('click', () => {
-        sfx.playTap();
-        state.tier = 'learn';
-        saveState();
-        switchTab('practice');
-      });
-
-      // Bottom Nav Tabs
-      document.querySelectorAll('.nav-tab').forEach(btn => {
+      // Bottom nav
+      document.querySelectorAll('.nav-tab').forEach((btn) => {
         btn.addEventListener('click', () => switchTab(btn.dataset.tab));
       });
 
-      // Heatmap Tier Toggle
-      document.getElementById('hm-tier-learn').addEventListener('click', () => {
+      // Mastery Map toggle
+      $('hm-tier-learn').addEventListener('click', () => {
         sfx.playTap();
-        state.heatmapTier = 'learn';
+        ui.heatmapTier = 'learn';
         renderHeatmap();
       });
-      document.getElementById('hm-tier-sprint').addEventListener('click', () => {
+      $('hm-tier-sprint').addEventListener('click', () => {
         sfx.playTap();
-        state.heatmapTier = 'sprint';
+        ui.heatmapTier = 'sprint';
         renderHeatmap();
       });
 
-      // Mode Selection
-      document.getElementById('select-easy-btn').addEventListener('click', () => {
+      // Modes
+      $('select-easy-btn').addEventListener('click', () => {
         sfx.playTap();
         state.mode = 'easy';
-        saveState();
-        syncSettingsUI();
-        loadQuestion();
+        settingsChanged();
       });
-
-      document.getElementById('select-hard-btn').addEventListener('click', () => {
+      $('select-hard-btn').addEventListener('click', () => {
         sfx.playTap();
         state.mode = 'hard';
-        saveState();
-        syncSettingsUI();
-        loadQuestion();
+        settingsChanged();
       });
-
-      // Custom N Controls
-      const updateN = (newVal) => {
-        state.customN = Math.max(10, Math.min(25, newVal));
+      const updateN = (v) => {
+        if (!Number.isFinite(v)) return;
+        state.customN = Math.max(CONFIG.N_MIN, Math.min(CONFIG.N_MAX, v));
         state.mode = 'hard';
-        saveState();
-        syncSettingsUI();
-        loadQuestion();
+        settingsChanged();
       };
+      $('n-slider').addEventListener('input', (e) => updateN(parseInt(e.target.value, 10)));
+      $('n-minus').addEventListener('click', () => { sfx.playTap(); updateN(state.customN - 1); });
+      $('n-plus').addEventListener('click', () => { sfx.playTap(); updateN(state.customN + 1); });
 
-      document.getElementById('n-slider').addEventListener('input', (e) => {
-        updateN(parseInt(e.target.value, 10));
+      // Two-step reset
+      $('reset-progress-btn').addEventListener('click', () => {
+        $('reset-done-msg').classList.add('hidden');
+        $('reset-confirm-box').classList.remove('hidden');
       });
-      document.getElementById('n-minus').addEventListener('click', () => {
-        sfx.playTap();
-        updateN(state.customN - 1);
+      $('confirm-reset-no').addEventListener('click', () => {
+        $('reset-confirm-box').classList.add('hidden');
       });
-      document.getElementById('n-plus').addEventListener('click', () => {
-        sfx.playTap();
-        updateN(state.customN + 1);
-      });
-
-      // Reset Progress Confirmation
-      document.getElementById('reset-progress-btn').addEventListener('click', () => {
-        document.getElementById('reset-confirm-box').classList.remove('hidden');
-      });
-      document.getElementById('confirm-reset-no').addEventListener('click', () => {
-        document.getElementById('reset-confirm-box').classList.add('hidden');
-      });
-      document.getElementById('confirm-reset-yes').addEventListener('click', () => {
-        state.facts = {};
-        state.streak = 0;
-        state.turnCounter = 0;
-        state.sprintTurnCounter = 0;
-        state.tier = 'learn';
-        saveState();
-        document.getElementById('reset-confirm-box').classList.add('hidden');
-        syncSettingsUI();
-        loadQuestion();
-        switchTab('practice');
+      $('confirm-reset-yes').addEventListener('click', () => {
+        resetProgress();
+        $('reset-confirm-box').classList.add('hidden');
+        $('reset-done-msg').classList.remove('hidden');
       });
     });
   </script>

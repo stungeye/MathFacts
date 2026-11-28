@@ -5,7 +5,7 @@ Spec: `REWRITE_SPEC.md` (v3). Reasons behind the rules: `IMPROVEMENT_PLAN.md`.
 ## Status
 - [x] Git initialised; original file committed as "Original Gemini version".
 - [x] **M1** engine section + `tests/engine.test.mjs` (run `node tests/engine.test.mjs`, Node 24 here).
-- [ ] **M2** UI controller, state machine, views.
+- [x] **M2** UI controller, state machine, views. (Hint drawer shows text only until M3.)
 - [ ] **M3** hint visuals, accessibility.
 - [ ] **M4** manual browser checks (spec section 15).
 
@@ -26,3 +26,10 @@ Spec: `REWRITE_SPEC.md` (v3). Reasons behind the rules: `IMPROVEMENT_PLAN.md`.
 - Hint visual groups use `from` inclusive / `to` exclusive, 0-based, along `axis`. ×2/×3/×4/×5/×9
   emit one group per row/column of the small factor; split strategies emit two groups.
 - `selectNextSprintFact` returns `null` when nothing is unlocked; the UI checks `sprintUnlocked` first.
+- UI: `ui.phase` + `ui.idleCard` (gate | locked | done) decide which card shows. `renderPractice()`
+  redraws everything from `ui` + `state`, so resuming after a tab switch is just a render.
+- Sprint "⚡ Sprint Fact" from the map queues the fact (`ui.forced`) behind the Start gate, so the
+  timer still never starts without a tap.
+- Reset stays on the Modes screen and shows "Progress reset" (no question is loaded from Settings).
+- Loading a v2 save writes a copy to `mathsprout_backup_<ms>` before upgrading (extra safety, not in spec).
+- `.claude/launch.json` serves the folder with `python -m http.server 8765` for manual checks.
