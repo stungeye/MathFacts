@@ -88,7 +88,7 @@ test('1. new fact, fast and correct → box 3 due at the start of tomorrow, not 
   // With nothing else eligible, it is still not served (done instead).
   const s2 = fresh();
   learn(s2, 1, 1);
-  assert.deepEqual(plain(Engine.selectNextFact(s2, { now: T0, rng: mulberry32(1), max: 1 })), { done: true });
+  assert.deepEqual(plain(Engine.selectNextFact(s2, { now: T0, rng: mulberry32(1), max: 1 })), { done: true, reason: 'empty' });
 });
 
 test('2. two fast correct answers in one sitting cannot pass box 3', () => {
@@ -213,7 +213,7 @@ test('9. done when nothing is due, working set empty and budget used; extra prac
   s.today.newCount = CONFIG.NEW_PER_DAY;
   setFact(s, 7, 8, { box: 3, dueAt: T0 + 10 * HOUR });
   setFact(s, 6, 6, { box: 4, dueAt: T0 + 2 * DAY });
-  assert.deepEqual(plain(Engine.selectNextFact(s, { now: T0, rng: mulberry32(3), max: 9 })), { done: true });
+  assert.deepEqual(plain(Engine.selectNextFact(s, { now: T0, rng: mulberry32(3), max: 9 })), { done: true, reason: 'empty' });
   const r = Engine.selectNextFact(s, { now: T0, rng: mulberry32(3), max: 9, extraPractice: true });
   assert.equal(r.kind, 'extra');
   assert.ok((r.a === 7 && r.b === 8) || (r.a === 6 && r.b === 6));
@@ -248,7 +248,7 @@ test('10. commutative boost moves a box-1 partner to box 2 only', () => {
   assert.equal(box(s, 8, 7), 1);
 });
 
-test('11. Sprint unlock at 6 mastered facts; misses and timeouts → sprint box 1; Learn fields untouched', () => {
+test('11. Sprint unlock at 6 mastered facts; misses and timeouts → sprint box 1; Learn box untouched', () => {
   const s = fresh();
   const facts = [[2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8]];
   facts.slice(0, 5).forEach(([a, b]) => setFact(s, a, b, { box: 4, dueAt: T0 + DAY, attempts: 3, correct: 3, learnMs: 2000 }));
@@ -276,7 +276,8 @@ test('11. Sprint unlock at 6 mastered facts; misses and timeouts → sprint box 
   sprint(s, 7, 8, 'timeout');
   assert.equal(Engine.getFact(s, 7, 8).sprintBox, 1);
   assert.equal(s.sprintTurn, 5);
-  assert.deepEqual(learnFields(Engine.getFact(s, 7, 8)), before);
+  // Learn's box and counts are untouched; only the wrong answer brought its check-in forward (test 26).
+  assert.deepEqual({ ...learnFields(Engine.getFact(s, 7, 8)), dueAt: before.dueAt }, before);
   assert.equal(s.learnTurn, 0);
   // No commutative boost in Sprint.
   setFact(s, 8, 7, { box: 4, dueAt: T0 + DAY });
@@ -339,7 +340,7 @@ function assertValidState(s) {
   assert.ok(s.lastPracticeDate === '' || /^\d{4}-\d{2}-\d{2}$/.test(s.lastPracticeDate));
   assert.ok(['learn', 'sprint'].includes(s.tier));
   assert.ok(['easy', 'hard'].includes(s.mode));
-  assert.ok(Number.isInteger(s.customN) && s.customN >= 10 && s.customN <= 25);
+  assert.ok(Number.isInteger(s.customN) && s.customN >= CONFIG.N_MIN && s.customN <= CONFIG.N_MAX);
   assert.equal(typeof s.soundOn, 'boolean');
   for (const k of ['dayStreak', 'learnTurn', 'sprintTurn']) assert.ok(Number.isFinite(s[k]), k);
   assert.match(s.today.date, /^\d{4}-\d{2}-\d{2}$/);
@@ -347,7 +348,9 @@ function assertValidState(s) {
   assert.equal(typeof s.facts, 'object');
   for (const [k, f] of Object.entries(s.facts)) {
     assert.match(k, /^\d{1,2}x\d{1,2}$/);
-    for (const v of Object.values(f)) assert.ok(Number.isFinite(v), `${k} has a non-finite field`);
+    const { recheck, ...nums } = f;
+    for (const v of Object.values(nums)) assert.ok(Number.isFinite(v), `${k} has a non-finite field`);
+    assert.ok(recheck === undefined || (recheck === true && f.box >= 4), `${k} recheck`);
     assert.ok(f.box >= 0 && f.box <= 5 && f.sprintBox >= 0 && f.sprintBox <= 5);
   }
 }
@@ -367,7 +370,7 @@ test('13. migrate: v2 upgrade, garbage, bad keys, v3 round trip', () => {
   const now = T0;
   const s = Engine.migrate(JSON.parse(JSON.stringify(v2)), now);
   assertValidState(s);
-  assert.equal(s.tier, 'sprint'); assert.equal(s.mode, 'hard'); assert.equal(s.customN, 15);
+  assert.equal(s.tier, 'sprint'); assert.equal(s.mode, 'hard'); assert.equal(s.customN, CONFIG.N_MAX, 'an old N above the cap loads as the cap');
   assert.equal(s.dayStreak, 0); assert.equal(s.learnTurn, 40); assert.equal(s.sprintTurn, 12);
   for (const [k, f] of Object.entries(v2.facts)) {
     const m = s.facts[k] || Engine.getFact(s, ...k.split('x').map(Number));
@@ -389,7 +392,7 @@ test('13. migrate: v2 upgrade, garbage, bad keys, v3 round trip', () => {
     const m = Engine.migrate(raw, now);
     assertValidState(m);
   }
-  assert.equal(Engine.migrate({ customN: 1000 }, now).customN, 25);
+  assert.equal(Engine.migrate({ customN: 1000 }, now).customN, CONFIG.N_MAX);
   assert.equal(Engine.migrate({ facts: 5 }, now).customN, CONFIG.N_DEFAULT);
   const odd = Engine.migrate({ tier: 'x', facts: { '7x8': { box: 99, attempts: 'NaN', dueAt: Infinity } } }, now);
   assert.equal(odd.tier, 'learn');
@@ -404,7 +407,7 @@ test('13. migrate: v2 upgrade, garbage, bad keys, v3 round trip', () => {
 
   // v3 round trip: build real progress through the engine.
   const v3 = fresh();
-  v3.mode = 'hard'; v3.customN = 20; v3.soundOn = false; v3.tier = 'sprint';
+  v3.mode = 'hard'; v3.customN = 11; v3.soundOn = false; v3.tier = 'sprint';
   learn(v3, 7, 8); learn(v3, 3, 4, { correct: false }); learn(v3, 12, 13, { elapsedMs: 9000 });
   setFact(v3, 9, 9, { box: 4, dueAt: T0 + 3 * DAY, sprintBox: 2, sprintDueTurn: 7, sprintMs: 1300 });
   sprint(v3, 9, 9, 'correct', { elapsedMs: 1100 });
@@ -494,7 +497,11 @@ test('14. hints never state the product; visuals match the strategy and fit', ()
   setFact(s, 8, 7, { box: 3, dueAt: T0 + DAY });
   const ta = Engine.getHint(s, 7, 8);
   assert.equal(ta.strategy, 'turnaround');
-  assert.equal(ta.text, 'Turn it around! 8 × 7 is the same as 7 × 8, and you know that one.');
+  // Names the question, then the partner the child already knows.
+  assert.equal(ta.text, 'Turn it around! 7 × 8 is the same as 8 × 7, and you already know 8 × 7.');
+  // Times 10 is place value ("n tens"), never "put a zero on the end".
+  assert.equal(Engine.getHint(fresh(), 10, 7).text, 'Times 10: 7 tens make ?');
+  assert.equal(Engine.getHint(fresh(), 4, 10).text, 'Times 10: 4 tens make ?');
 });
 
 test('15. selection stays inside 1..max, including after Hard (15) → Easy', () => {
@@ -645,7 +652,7 @@ function introductionOrder(max, seed) {
 
 test('18. new facts come in strategy order: hints only lean on facts met earlier', () => {
   const empty = fresh();
-  for (const [max, seed] of [[9, 1], [9, 2], [9, 3], [12, 4], [25, 5]]) {
+  for (const [max, seed] of [[9, 1], [9, 2], [9, 3], [12, 4], [12, 5]]) {
     const order = introductionOrder(max, seed);
     const pos = new Map(order.map((k, i) => [k, i]));
     assert.equal(pos.size, max * max, `max ${max}: every fact up to ${max}×${max} is introduced`);
@@ -839,7 +846,7 @@ test('24. save / restore: an exported save (file or code text) round-trips throu
   learn(s, 3, 3, { now: T0 + DAY });
   sprint(s, 1, 2, 'correct', { elapsedMs: 1500 });
   s.sprintBest = { correct: 11, avgMs: 1650 };
-  s.mode = 'hard'; s.customN = 15; s.tier = 'sprint'; s.soundOn = false;
+  s.mode = 'hard'; s.customN = 11; s.tier = 'sprint'; s.soundOn = false;
   s = plain(s);
 
   const save = plain(Engine.exportSave(s, T0 + DAY));
@@ -854,7 +861,7 @@ test('24. save / restore: an exported save (file or code text) round-trips throu
   assert.deepEqual(plain(r.state), plain(Engine.migrate(s, later)));
   assertValidState(r.state);
   // Same Mastery Map before and after.
-  assert.deepEqual(plain(Engine.masteryCounts(r.state, 15, later)), plain(Engine.masteryCounts(s, 15, later)));
+  assert.deepEqual(plain(Engine.masteryCounts(r.state, 11, later)), plain(Engine.masteryCounts(s, 11, later)));
   // Exporting doesn't share objects with the live state.
   const live = plain(s);
   const exp = Engine.exportSave(live, T0);
@@ -869,6 +876,146 @@ test('24. save / restore: an exported save (file or code text) round-trips throu
     { app: 'MathSprout', state: { schemaVersion: 5 } }, { app: 'Other', state: s }, { schemaVersion: 5, facts: [] }]) {
     assert.equal(Engine.importSave(bad, later).ok, false, JSON.stringify(bad));
   }
+});
+
+// Plays one Learn session from `start`: answers whatever is served until done (or `limit` answers).
+function playSession(s, { start = T0, max = 9, seed = 1, extraPractice = false, limit = 500, answer }) {
+  const rng = mulberry32(seed);
+  let current = null, n = 0, r;
+  for (; n < limit; n++) {
+    const now = start + n * 20_000;
+    r = Engine.selectNextFact(s, { now, rng, max, current, extraPractice });
+    if (r.done) break;
+    learn(s, r.a, r.b, { now, ...answer(r) });
+    current = { a: r.a, b: r.b };
+  }
+  return { answered: n, last: r };
+}
+
+test('25. daily target: Learn is done after dailyTarget answers; "Keep practicing" goes on; box 1–2 facts carry over', () => {
+  const goal = CONFIG.DAILY_TARGET.DEFAULT;
+  assert.equal(goal, 30);
+  assert.equal(fresh().dailyTarget, goal);
+
+  // A struggling child: every answer needs the hint, so nothing ever leaves box 1–2. Still done at the goal.
+  let s = fresh();
+  let run = playSession(s, { answer: () => ({ hintUsed: true, elapsedMs: 9000 }) });
+  assert.equal(run.answered, goal);
+  assert.deepEqual(plain(run.last), { done: true, reason: 'target' });
+  assert.equal(s.today.answered, goal);
+  const sprouting = Object.entries(s.facts).filter(([, f]) => f.box === 1 || f.box === 2).map(([k]) => k);
+  assert.ok(sprouting.length > 0, 'hinted facts are still sprouting');
+  const before = plain(s.facts);
+
+  // "Keep practicing" carries on with normal selection past the goal.
+  const more = Engine.selectNextFact(s, { now: T0 + HOUR, rng: mulberry32(2), max: 9, extraPractice: true });
+  assert.ok(!more.done);
+  assert.ok(['due', 'new', 'working', 'extra'].includes(more.kind));
+
+  // Being done changes no fact; next day the sprouting facts are served again (they are turn-based).
+  assert.deepEqual(plain(s.facts), before);
+  const tomorrow = midnightAfter(T0, 1) + 9 * HOUR;
+  const next = Engine.selectNextFact(s, { now: tomorrow, rng: mulberry32(3), max: 9 });
+  assert.ok(!next.done);
+  assert.equal(s.today.answered, 0, 'the count starts again each day');
+  assert.ok(sprouting.includes(key(next.a, next.b)), `served ${next.a}×${next.b}, a sprouting fact`);
+
+  // A fluent child: everything right and fast. Day 1 places at most `goal` facts, not the whole deck.
+  s = fresh();
+  run = playSession(s, { answer: () => ({ elapsedMs: 1500 }) });
+  assert.equal(run.answered, goal);
+  assert.equal(run.last.reason, 'target');
+  const placed = Object.values(s.facts).filter((f) => f.box >= 3).length;
+  assert.ok(placed <= goal && placed > 0, `${placed} facts placed on day 1`);
+  // ...and the rest of the deck follows over the next days.
+  const day2 = playSession(s, { start: midnightAfter(T0, 1) + 17 * HOUR, answer: () => ({ elapsedMs: 1500 }) });
+  assert.equal(day2.answered, goal);
+
+  // The setting: migrate keeps it within MIN..MAX, defaults when missing, and the engine honours it.
+  const G = CONFIG.DAILY_TARGET;
+  assert.equal(Engine.migrate({ dailyTarget: 20 }, T0).dailyTarget, 20);
+  assert.equal(Engine.migrate({ dailyTarget: 1000 }, T0).dailyTarget, G.MAX);
+  assert.equal(Engine.migrate({ dailyTarget: 1 }, T0).dailyTarget, G.MIN);
+  assert.equal(Engine.migrate({ dailyTarget: 'x' }, T0).dailyTarget, G.DEFAULT);
+  assert.equal(Engine.migrate({ schemaVersion: 5, facts: {} }, T0).dailyTarget, G.DEFAULT);
+  s = fresh(); s.dailyTarget = 10;
+  assert.equal(playSession(s, { answer: () => ({ elapsedMs: 1500 }) }).answered, 10);
+  s = Engine.migrate(plain(s), T0);
+  assert.equal(s.dailyTarget, 10, 'survives a save round trip');
+});
+
+test('26. a wrong Sprint answer on a Blooming fact brings a Learn re-check: right keeps it Blooming, wrong drops it', () => {
+  const blooming = (s) => {
+    setFact(s, 7, 8, { box: 4, dueAt: T0 + 3 * DAY, attempts: 4, correct: 4 });
+    setFact(s, 6, 6, { box: 5, dueAt: T0 + 10 * DAY });
+    setFact(s, 3, 4, { box: 4, dueAt: T0 + 2 * DAY });
+  };
+  // Timeouts and right answers don't flag anything; a wrong answer on a box-3 fact can't happen
+  // (Sprint only serves box 4–5) and isn't flagged either.
+  let s = fresh(); blooming(s);
+  sprint(s, 3, 4, 'timeout');
+  sprint(s, 6, 6, 'correct', { elapsedMs: 1000 });
+  setFact(s, 2, 9, { box: 3, dueAt: T0 + DAY });
+  sprint(s, 2, 9, 'wrong');
+  for (const [a, b] of [[3, 4], [6, 6], [2, 9]]) assert.equal(Engine.getFact(s, a, b).recheck, undefined, `${a}×${b}`);
+  assert.equal(Engine.getFact(s, 3, 4).dueAt, T0 + 2 * DAY);
+
+  // A wrong answer: same box, due now, flagged, and Learn serves it first.
+  sprint(s, 7, 8, 'wrong', { now: T0 + HOUR });
+  let f = Engine.getFact(s, 7, 8);
+  assert.equal(f.box, 4);
+  assert.equal(f.dueAt, T0 + HOUR);
+  assert.equal(f.recheck, true);
+  assert.equal(Engine.masteryCounts(s, 9, T0 + HOUR).checkInsDue, 1);
+  // Six due sprouting facts would normally fill the 5 lowest-box picks and keep 7×8 out.
+  const sprouts = [[2, 2], [2, 3], [2, 4], [2, 5], [2, 6], [2, 7]];
+  sprouts.forEach(([a, b]) => setFact(s, a, b, { box: 1, dueTurn: 0 }));
+  let seen = 0;
+  for (let seed = 1; seed <= 50; seed++) {
+    const r = Engine.selectNextFact(s, { now: T0 + 2 * HOUR, rng: mulberry32(seed), max: 9 });
+    assert.equal(r.kind, 'due');
+    if (r.a === 7 && r.b === 8) seen++;
+  }
+  assert.ok(seen >= 5, `the re-check is among the first picks (${seen}/50)`);
+  sprouts.forEach(([a, b]) => delete s.facts[key(a, b)]);
+  // Survives a save round trip.
+  s = Engine.migrate(plain(s), T0 + 2 * HOUR);
+  assert.equal(Engine.getFact(s, 7, 8).recheck, true);
+
+  // 1) Right in Learn: still box 4 (not promoted to 5), a fresh box-4 interval, flag cleared.
+  const now = T0 + 2 * HOUR;
+  let r = learn(s, 7, 8, { now });
+  assert.equal(r.outcome, 'confirmed');
+  f = Engine.getFact(s, 7, 8);
+  assert.equal(f.box, 4);
+  assert.equal(f.dueAt, midnightAfter(now, CONFIG.LEARN_DAY_INTERVALS[4]));
+  assert.equal(f.recheck, undefined);
+  assert.equal(s.today.learned, 0, 'a re-check is not a new bloom');
+  // ...and box 5 gets the box-5 repeat interval.
+  sprint(s, 6, 6, 'wrong', { now });
+  r = learn(s, 6, 6, { now });
+  assert.equal(r.outcome, 'confirmed');
+  assert.equal(Engine.getFact(s, 6, 6).box, 5);
+  assert.equal(Engine.getFact(s, 6, 6).dueAt, midnightAfter(now, CONFIG.LEARN_DAY_INTERVALS.REPEAT_5));
+
+  // 2) Wrong in Learn: lapses to box 1 as usual, flag cleared.
+  s = fresh(); blooming(s);
+  sprint(s, 7, 8, 'wrong');
+  r = learn(s, 7, 8, { correct: false });
+  assert.equal(r.outcome, 'lapse');
+  assert.equal(Engine.getFact(s, 7, 8).box, 1);
+  assert.equal(Engine.getFact(s, 7, 8).recheck, undefined);
+
+  // 3) Right with the hint: the usual hinted path (box 2), flag cleared.
+  s = fresh(); blooming(s);
+  sprint(s, 7, 8, 'wrong');
+  r = learn(s, 7, 8, { hintUsed: true });
+  assert.equal(r.outcome, 'hinted');
+  assert.equal(Engine.getFact(s, 7, 8).box, 2);
+  assert.equal(Engine.getFact(s, 7, 8).recheck, undefined);
+
+  // migrate drops a stray flag on a fact below Blooming.
+  assert.equal(Engine.migrate({ schemaVersion: 5, facts: { '7x8': { box: 2, recheck: true } } }, T0).facts['7x8'].recheck, undefined);
 });
 
 // ---------- run ----------

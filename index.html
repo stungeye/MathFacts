@@ -40,6 +40,21 @@
     .animate-float {
       animation: floatUp 0.8s ease-out forwards;
     }
+    /* Learn: the 💡 button after a long pause with nothing typed (renderNudge). The id beats the
+       Tailwind colour classes, which come later. No pulse under reduced motion. */
+    @keyframes nudgePulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.55); }
+      50% { box-shadow: 0 0 0 8px rgba(251, 191, 36, 0); }
+    }
+    #hint-btn.hint-nudge {
+      border-color: rgb(251 191 36);
+      background-color: rgb(245 158 11 / 0.25);
+      color: rgb(253 230 138);
+      animation: nudgePulse 1.6s ease-in-out infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #hint-btn.hint-nudge { animation: none; box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.6); }
+    }
 
     /* Mastery Map: sticky header row and column. The shadow covers the grid gap so cells
        scrolling underneath don't show through. */
@@ -416,6 +431,9 @@
     .visible {
       visibility: visible;
     }
+    .invisible {
+      visibility: hidden;
+    }
     .absolute {
       position: absolute;
     }
@@ -471,6 +489,9 @@
     }
     .mt-1 {
       margin-top: 0.25rem;
+    }
+    .mt-1\.5 {
+      margin-top: 0.375rem;
     }
     .mt-2 {
       margin-top: 0.5rem;
@@ -856,6 +877,10 @@
     .bg-rose-950\/60 {
       background-color: rgb(76 5 25 / 0.6);
     }
+    .bg-sky-400 {
+      --tw-bg-opacity: 1;
+      background-color: rgb(56 189 248 / var(--tw-bg-opacity, 1));
+    }
     .bg-sky-500\/10 {
       background-color: rgb(14 165 233 / 0.1);
     }
@@ -1107,6 +1132,10 @@
     .uppercase {
       text-transform: uppercase;
     }
+    .tabular-nums {
+      --tw-numeric-spacing: tabular-nums;
+      font-variant-numeric: var(--tw-ordinal) var(--tw-slashed-zero) var(--tw-numeric-figure) var(--tw-numeric-spacing) var(--tw-numeric-fraction);
+    }
     .leading-none {
       line-height: 1;
     }
@@ -1285,6 +1314,9 @@
     .duration-500 {
       transition-duration: 500ms;
     }
+    .ease-in-out {
+      transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    }
     .ease-out {
       transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
     }
@@ -1379,6 +1411,9 @@
       --tw-bg-opacity: 1;
       background-color: rgb(225 29 72 / var(--tw-bg-opacity, 1));
     }
+    .disabled\:opacity-40:disabled {
+      opacity: 0.4;
+    }
     @media (min-width: 375px) {
       .min-\[375px\]\:px-4 {
         padding-left: 1rem;
@@ -1470,6 +1505,14 @@
             <div id="mastery-bar-growing" class="h-full bg-amber-400 transition-all duration-500" style="width: 0%"></div>
             <div id="mastery-bar-sprouting" class="h-full bg-orange-200 transition-all duration-500" style="width: 0%"></div>
           </div>
+        </div>
+        <!-- Learn only: answers today toward the daily goal (Modes → Daily goal). Sprint has its round badge. -->
+        <div id="daily-progress" class="mt-1.5 flex items-center gap-2 text-[11px] font-semibold text-sky-300">
+          <span aria-hidden="true">🎯</span>
+          <div id="daily-track" role="img" class="flex-1 h-1.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800/80">
+            <div id="daily-bar" class="h-full bg-sky-400 rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+          <span id="daily-text" aria-hidden="true" class="tabular-nums">0 / 30 today</span>
         </div>
       </div>
 
@@ -1580,6 +1623,8 @@
               <span id="answer-text" class="text-slate-500">?</span>
             </div>
           </div>
+          <!-- Learn: shown after a long pause with nothing typed (scheduleNudge); announced separately -->
+          <p id="hint-nudge" aria-hidden="true" class="invisible mt-3 text-xs font-semibold text-amber-300">Stuck? Tap 💡 to work it out.</p>
         </div>
 
         <!-- Gentle Growth-Mindset Correction / Timeout Banner -->
@@ -1675,7 +1720,7 @@
                 <span class="font-display font-bold text-base text-white">🚀 Hard Mode (1 through N)</span>
                 <span id="hard-check" class="hidden text-purple-400 font-bold text-sm">Active</span>
               </div>
-              <p class="text-xs text-slate-300 mt-1">Expand your times tables up to any custom N (e.g., 12, 15, 20, or 25).</p>
+              <p class="text-xs text-slate-300 mt-1">Go past 9 × 9, up to the 10, 11 or 12 times tables (12 × 12 is the classic set).</p>
             </button>
 
             <!-- Custom N Slider & Stepper -->
@@ -1688,16 +1733,27 @@
                   <button id="n-plus" aria-label="Bigger N" class="w-7 h-7 rounded-lg bg-slate-800 text-white font-bold flex items-center justify-center active:scale-95">+</button>
                 </div>
               </div>
-              <input id="n-slider" type="range" min="10" max="25" value="12" class="w-full accent-purple-500 cursor-pointer" />
+              <input id="n-slider" type="range" min="10" max="12" value="12" class="w-full accent-purple-500 cursor-pointer" />
               <div class="flex justify-between text-[10px] text-slate-500 mt-1">
                 <span>10</span>
+                <span>11</span>
                 <span>12 (Classic)</span>
-                <span>15</span>
-                <span>20</span>
-                <span>25</span>
               </div>
             </div>
           </div>
+        </div>
+
+        <!-- Daily goal: Learn answers per day before today's practice is done (state.dailyTarget) -->
+        <div class="p-4 rounded-2xl border-2 border-slate-800 bg-slate-950/60">
+          <div class="flex items-center justify-between">
+            <span id="goal-label" class="font-display font-bold text-base text-white">🎯 Daily goal</span>
+            <div class="flex items-center gap-2">
+              <button id="goal-minus" aria-label="Fewer questions a day" class="w-7 h-7 rounded-lg bg-slate-800 text-white font-bold flex items-center justify-center active:scale-95 disabled:opacity-40">-</button>
+              <span id="goal-value" aria-live="polite" class="font-display font-bold text-lg text-sky-300 w-8 text-center">30</span>
+              <button id="goal-plus" aria-label="More questions a day" class="w-7 h-7 rounded-lg bg-slate-800 text-white font-bold flex items-center justify-center active:scale-95 disabled:opacity-40">+</button>
+            </div>
+          </div>
+          <p class="text-xs text-slate-300 mt-1">Learn questions a day. After that, today's practice is done, and "Keep practicing" can always carry on. 30 takes about 5–10 minutes.</p>
         </div>
 
         <!-- Learning Science Info -->
@@ -1813,12 +1869,18 @@
       FAST_MS: 4500,              // first-attempt "already knows it" threshold
       MAX_WORKING_SET: 6,         // max facts in boxes 1–2 before new facts stop being introduced
       NEW_PER_DAY: 8,             // max not-yet-known new facts entering the working set per local day
+      // Learn answers per local day before today's practice is done ("Keep practicing" goes past it).
+      // The value is a grown-up setting (Modes → Daily goal), saved as state.dailyTarget.
+      DAILY_TARGET: { DEFAULT: 30, MIN: 10, MAX: 60, STEP: 5 },
       SPRINT_DURATION_MS: 3500,
       SPRINT_INTERVALS: [0, 2, 5, 12, 25, 50],          // sprint boxes 0–5, in Sprint turns
       SPRINT_MIN_POOL: 6,         // Blooming (box 4–5) facts needed before Sprint unlocks
       SPRINT_ROUND_LENGTH: 15,    // questions per Sprint round (facts repeat when the pool is small)
       FEEDBACK_MS: { learnCorrect: 600, sprintCorrect: 450, sprintReveal: 2200 },
-      N_MIN: 10, N_MAX: 25, N_DEFAULT: 12,
+      HINT_NUDGE_MS: 8000,        // Learn: point to the 💡 hint after this long with nothing typed
+      // Hard Mode stops at 12 × 12: above it the split-10 hint gives the answer away, and larger
+      // products are worked out rather than recalled. Saves with a bigger N load as 12.
+      N_MIN: 10, N_MAX: 12, N_DEFAULT: 12,
     };
     /* CONFIG:END */
 
@@ -1846,7 +1908,8 @@
       function createEmptyState() {
         return {
           schemaVersion: CONFIG.SCHEMA_VERSION, tier: 'learn', mode: 'easy', customN: CONFIG.N_DEFAULT,
-          soundOn: true, dayStreak: 0, lastPracticeDate: '', learnTurn: 0, sprintTurn: 0,
+          soundOn: true, dailyTarget: CONFIG.DAILY_TARGET.DEFAULT,
+          dayStreak: 0, lastPracticeDate: '', learnTurn: 0, sprintTurn: 0,
           sprintBest: null,   // best Sprint round so far: { correct, avgMs } (avgMs = mean time of its right answers)
           today: emptyToday(''), facts: {},
         };
@@ -1916,6 +1979,8 @@
         if (raw.mode === 'easy' || raw.mode === 'hard') s.mode = raw.mode;
         s.customN = intIn(raw.customN, CONFIG.N_MIN, CONFIG.N_MAX, CONFIG.N_DEFAULT);
         if (typeof raw.soundOn === 'boolean') s.soundOn = raw.soundOn;
+        const G = CONFIG.DAILY_TARGET;
+        s.dailyTarget = intIn(raw.dailyTarget, G.MIN, G.MAX, G.DEFAULT);
         s.learnTurn = nonNeg(v3 ? raw.learnTurn : raw.turnCounter);
         s.sprintTurn = nonNeg(v3 ? raw.sprintTurn : raw.sprintTurnCounter);
 
@@ -1963,6 +2028,7 @@
               learnMs: nonNeg(v3 ? f.learnMs : f.avgMs),
               sprintMs: v3 ? nonNeg(f.sprintMs) : 0,
             };
+            if (f.recheck === true && box >= 4) fact.recheck = true;   // see applySprintAnswer
             // v2 stored a placeholder for every fact it ever looked at; drop the untouched ones.
             if (!v3 && fact.box === 0 && fact.sprintBox === 0 && fact.attempts === 0) continue;
             s.facts[k] = fact;
@@ -2035,6 +2101,11 @@
             }
           } else if (hintUsed) {
             f.box = 2; f.dueTurn = T + C.LEARN_TURN_INTERVALS[1]; outcome = 'hinted';
+          } else if (f.recheck && now >= f.dueAt) {
+            // Re-check after a wrong Sprint answer, now passed: same box, fresh interval. No step up,
+            // or the Sprint mistake would promote the fact early.
+            f.dueAt = checkInAt(now, f.box === 5 ? C.LEARN_DAY_INTERVALS.REPEAT_5 : C.LEARN_DAY_INTERVALS[f.box]);
+            outcome = 'confirmed';
           } else if (now >= f.dueAt) {
             if (f.box === 5) {
               f.dueAt = checkInAt(now, C.LEARN_DAY_INTERVALS.REPEAT_5);
@@ -2048,11 +2119,12 @@
             outcome = 'early';   // correct, but not due yet: no change (no cramming into mastery)
           }
         }
+        if (outcome !== 'early') delete f.recheck;   // answered in Learn: confirmed, hinted or lapsed
         state.facts[k] = f;
 
         // Commutative boost: only a partner sitting in box 1 moves (to box 2).
         let boosted = false;
-        if ((outcome === 'promoted' || outcome === 'mastered' || outcome === 'known') && a !== b) {
+        if (['promoted', 'mastered', 'known', 'confirmed'].includes(outcome) && a !== b) {
           const pk = factKey(b, a);
           const p = state.facts[pk];
           if (p && p.box === 1) {
@@ -2082,9 +2154,13 @@
       const sameFact = (c, cur) => !!cur && c.a === cur.a && c.b === cur.b;
       const pick = (c, kind) => ({ a: c.a, b: c.b, kind });
 
+      // Returns { a, b, kind }, or { done: true, reason } where reason is 'target' (today's goal of
+      // Learn answers is reached) or 'empty' (nothing left to practise). Facts in boxes 1–2 are
+      // turn-based, so any left at the target simply carry over to the next session.
       function selectNextFact(state, { now, rng, max, current = null, extraPractice = false }) {
         rollToday(state, now);
         const C = CONFIG;
+        if (!extraPractice && state.today.answered >= dailyTarget(state)) return { done: true, reason: 'target' };
         const all = allInRange(state, max);
         const workingSetSize = all.filter((c) => c.fact.box === 1 || c.fact.box === 2).length;
         const newAllowed = workingSetSize < C.MAX_WORKING_SET && state.today.newCount < C.NEW_PER_DAY;
@@ -2093,7 +2169,8 @@
         const main = (list) => {
           const due = list.filter((c) => c.fact.box >= 1 && isDue(c.fact, state, now));
           if (due.length) {
-            due.sort((x, y) => x.fact.box - y.fact.box);
+            // Re-checks (a wrong Sprint answer) first, then the lowest boxes.
+            due.sort((x, y) => (y.fact.recheck ? 1 : 0) - (x.fact.recheck ? 1 : 0) || x.fact.box - y.fact.box);
             return pick(pickRandom(due.slice(0, 5), rng), 'due');
           }
           if (newAllowed) {
@@ -2140,7 +2217,11 @@
             if (x) return x;
           }
         }
-        return { done: true };
+        return { done: true, reason: 'empty' };
+      }
+      function dailyTarget(state) {
+        const G = CONFIG.DAILY_TARGET;
+        return intIn(state.dailyTarget, G.MIN, G.MAX, G.DEFAULT);
       }
 
       // ---------- Sprint tier ----------
@@ -2178,6 +2259,12 @@
         } else {
           f.sprintBox = 1;
           f.sprintDueTurn = state.sprintTurn + 2;
+        }
+        // A wrong answer (not a timeout: slow isn't wrong) on a Blooming fact is a real memory slip.
+        // It isn't demoted, but Learn checks it again now; applyLearnAnswer settles the re-check.
+        if (result === 'wrong' && f.box >= 4) {
+          f.dueAt = Math.min(f.dueAt, now);
+          f.recheck = true;
         }
         state.facts[k] = f;
         return { result, fact: f, prevMs };
@@ -2261,7 +2348,7 @@
 
         if (a !== b && getFact(state, b, a).box >= 3) {
           return { strategy: 'turnaround',
-            text: `Turn it around! ${b} × ${a} is the same as ${a} × ${b}, and you know that one.`, visual: plain() };
+            text: `Turn it around! ${a} × ${b} is the same as ${b} × ${a}, and you already know ${b} × ${a}.`, visual: plain() };
         }
         if (has(1)) {
           const n = other(1);
@@ -2269,7 +2356,8 @@
         }
         if (has(10)) {
           const n = other(10);
-          return { strategy: 'tens', text: `Times 10: put a zero on the end of ${n} → ?`, visual: plain() };
+          // Place value, not "add a zero" (that rule breaks later, e.g. 0.7 × 10).
+          return { strategy: 'tens', text: `Times 10: ${n} tens make ?`, visual: plain() };
         }
         if (has(2)) {
           const n = other(2);
@@ -2335,7 +2423,7 @@
       return {
         createEmptyState, migrate, rollToday, getFact, isDue, selectNextFact, applyLearnAnswer,
         sprintUnlocked, selectNextSprintFact, applySprintAnswer, getHint, masteryCounts, localDateKey, factKey,
-        localMidnightPlusDays, currentDayStreak, introRank,
+        localMidnightPlusDays, currentDayStreak, introRank, dailyTarget,
         newSprintRound, recordSprintRound, finishSprintRound, learnStage, sprintStage,
         exportSave, importSave,
       };
@@ -2360,6 +2448,17 @@
       }
     }
 
+    // The saved text as this tab last read or wrote it. If storage holds something else, another tab
+    // (or a tab left open earlier) has saved since, and this tab's `state` is stale: see reloadIfStale().
+    let lastSavedText = null;
+    function storedText() {
+      try {
+        return localStorage.getItem(CONFIG.STORAGE_KEY);
+      } catch (e) {
+        return null;
+      }
+    }
+
     function loadState(now) {
       let text = null;
       try {
@@ -2367,6 +2466,7 @@
       } catch (e) {
         console.warn('Could not read saved state:', e);
       }
+      lastSavedText = text;
       let raw = null;
       if (text !== null) {
         try {
@@ -2384,9 +2484,18 @@
       return s;
     }
 
-    function saveState() {
+    // `force`: reset and restore, which replace all progress on purpose.
+    function saveState({ force = false } = {}) {
+      // Never write over newer progress from another tab: drop this change and reload instead.
+      // (Answers check first, in submitAnswer/sprintTimeout; this catches the rest.)
+      if (!force && storedText() !== lastSavedText) {
+        setTimeout(reloadIfStale, 0);
+        return;
+      }
       try {
-        localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(state));
+        const text = JSON.stringify(state);
+        localStorage.setItem(CONFIG.STORAGE_KEY, text);
+        lastSavedText = text;
       } catch (e) {
         console.warn('Could not save state:', e);
       }
@@ -2517,7 +2626,8 @@
     const $ = (id) => document.getElementById(id);
     let state = null;
 
-    // The single owner of question flow. Nothing outside scheduleAdvance/startTimer schedules work.
+    // The single owner of question flow. Nothing outside scheduleAdvance/startTimer/scheduleNudge
+    // schedules work, and cancelPending() clears all three.
     const ui = {
       phase: 'idle',          // idle | answering | feedback | correcting | revealing
       current: null,          // { a, b } of the question on screen (or the last one)
@@ -2528,6 +2638,8 @@
       questionStart: 0,
       advanceHandle: null,
       timerFrame: null,
+      nudgeHandle: null,
+      nudged: false,          // the "Stuck? Tap 💡" nudge is showing (not a hint use)
       // view state
       view: 'practice',
       idleCard: null,         // gate | locked | done | summary (when phase is idle)
@@ -2536,6 +2648,7 @@
       banner: null,           // HTML for the correction / reveal banner
       needsNewQuestion: false,
       extraPractice: false,   // "Keep practicing" for this page session
+      doneReason: 'empty',    // why the daily-done card is showing: 'target' (goal reached) or 'empty'
       checkInNote: '',        // "3 facts ready for a check-in": shown until the first Learn answer
       run: 0,                // correct answers in a row this page session (success pitch only; never shown)
       round: null,            // the Sprint round in progress (Engine.newSprintRound); kept while Practice is left
@@ -2579,6 +2692,7 @@
       if (outcome === 'known') return `You know this one! ${STAGES.growing.icon}`;
       if (outcome === 'mastered') return `${fact} bloomed! ${STAGES.blooming.icon}`;
       if (outcome === 'hinted') return 'Nice work using the hint!';
+      if (outcome === 'confirmed') return `Still blooming! ${STAGES.blooming.icon}`;
       if (outcome === 'promoted') {
         const was = Engine.learnStage(before.box), now = Engine.learnStage(after.box);
         if (now === 'growing' && was !== 'growing') return `${fact} is growing! ${STAGES.growing.icon}`;
@@ -2602,6 +2716,35 @@
         cancelAnimationFrame(ui.timerFrame);
         ui.timerFrame = null;
       }
+      if (ui.nudgeHandle !== null) {
+        clearTimeout(ui.nudgeHandle);
+        ui.nudgeHandle = null;
+      }
+    }
+
+    // Learn only: after HINT_NUDGE_MS with nothing typed and the hint closed, point to the hint.
+    // The nudge is not hint use; only opening the hint sets hintUsed.
+    const nudgeMayShow = () => state.tier === 'learn' && ui.view === 'practice' && ui.phase === 'answering' &&
+      ui.input.length === 0 && !ui.hintOpen;
+    function scheduleNudge() {
+      if (ui.nudged || !nudgeMayShow()) return;
+      if (ui.nudgeHandle !== null) clearTimeout(ui.nudgeHandle);
+      ui.nudgeHandle = setTimeout(() => {
+        ui.nudgeHandle = null;
+        if (!nudgeMayShow() || document.visibilityState !== 'visible') return;
+        ui.nudged = true;
+        renderNudge();
+        announce('Stuck? Use the Visual Hint button to work it out.');
+      }, CONFIG.HINT_NUDGE_MS);
+    }
+    // Typing a digit or opening the hint ends the nudge for this question.
+    function endNudge() {
+      if (ui.nudgeHandle !== null) {
+        clearTimeout(ui.nudgeHandle);
+        ui.nudgeHandle = null;
+      }
+      ui.nudged = false;
+      renderNudge();
     }
 
     function scheduleAdvance(ms) {
@@ -2670,7 +2813,10 @@
       const pick = Engine.selectNextFact(state, {
         now: appNow(), rng: Math.random, max, current: ui.current, extraPractice: ui.extraPractice,
       });
-      if (pick.done) return showIdle('done');
+      if (pick.done) {
+        ui.doneReason = pick.reason;
+        return showIdle('done');
+      }
       beginQuestion(pick);
     }
 
@@ -2683,6 +2829,7 @@
       ui.interrupted = false;
       ui.peeked = false;
       ui.hintOpen = false;
+      ui.nudged = false;
       ui.banner = null;
       ui.idleCard = null;
       ui.phase = 'answering';
@@ -2691,6 +2838,7 @@
       renderPractice();
       announceQuestion();
       if (state.tier === 'sprint') startTimer();
+      else scheduleNudge();
     }
 
     // Gate tap: start a new round, or carry on with the one left part-way.
@@ -2755,6 +2903,7 @@
       if (ui.phase === 'answering' && ui.current && !ui.needsNewQuestion) {
         renderPractice(); // resume the kept Learn question
         announceQuestion();
+        scheduleNudge();
         return;
       }
       nextQuestion();
@@ -2769,6 +2918,7 @@
       if (!acceptsDigits() || ui.input.length >= 3) return;
       sfx.playTap();
       ui.input += d;
+      if (ui.phase === 'answering') endNudge();
       renderAnswer();
       const target = String(productOf(ui.current));
       if (ui.phase === 'correcting') {
@@ -2800,6 +2950,7 @@
 
     function submitAnswer() {
       if (ui.phase !== 'answering' || ui.input.length === 0) return;
+      if (reloadIfStale()) return;   // this question came from stale progress; a fresh one is up
       const { a, b } = ui.current;
       const p = a * b;
       const correct = Number(ui.input) === p;
@@ -2864,6 +3015,7 @@
 
     function sprintTimeout() {
       if (ui.phase !== 'answering' || state.tier !== 'sprint') return;
+      if (reloadIfStale()) return;
       const { a, b } = ui.current;
       Engine.applySprintAnswer(state, { a, b, result: 'timeout', elapsedMs: CONFIG.SPRINT_DURATION_MS, now: appNow() });
       if (ui.round && Engine.recordSprintRound(ui.round, { a, b, result: 'timeout' })) endRound();
@@ -2899,7 +3051,10 @@
       if (ui.phase !== 'answering' || state.tier !== 'learn') return;
       sfx.playTap();
       ui.hintOpen = !ui.hintOpen;
-      if (ui.hintOpen) ui.hintUsed = true;
+      if (ui.hintOpen) {
+        ui.hintUsed = true;
+        endNudge();
+      }
       renderHint();
     }
 
@@ -2990,7 +3145,7 @@
       state.today = null;
       Engine.rollToday(state, appNow());
       state.tier = 'learn';
-      saveState();
+      saveState({ force: true });
       startOver();
     }
 
@@ -2998,10 +3153,28 @@
     function restoreProgress(next) {
       state = next;
       Engine.rollToday(state, appNow());
-      saveState();
+      saveState({ force: true });
       sfx.enabled = state.soundOn;
       renderSoundToggle();
       startOver();
+    }
+
+    // Another tab (or a tab left open since yesterday) saved after this one last read or wrote:
+    // load that progress instead of overwriting it, and start again from a fresh question.
+    // Returns true when it reloaded.
+    function reloadIfStale() {
+      if (storedText() === lastSavedText) return false;
+      state = loadState(appNow());
+      sfx.enabled = state.soundOn;
+      renderSoundToggle();
+      startOver();
+      if (ui.view === 'practice') {
+        // A hidden tab waits: enterPractice runs when it is shown again.
+        if (document.visibilityState === 'visible') enterPractice();
+      } else if (ui.view === 'heatmap') {
+        renderHeatmap();
+      }
+      return true;
     }
 
     // ===================== RENDERING =====================
@@ -3057,7 +3230,23 @@
         $('mastery-track').setAttribute('aria-label',
           `${c.mastered} blooming, ${c.growing} growing until a check-in, ${c.workingSet} sprouting, out of ${c.total} facts`);
       }
+      renderDailyProgress(sprint);
       return c;
+    }
+
+    // Learn answers today toward the daily goal. Past the goal ("Keep practicing") it shows a tick.
+    function renderDailyProgress(sprint) {
+      $('daily-progress').classList.toggle('hidden', sprint);
+      if (sprint) return;
+      Engine.rollToday(state, appNow());   // a page left open overnight starts the new day at 0
+      const done = state.today.answered, goal = Engine.dailyTarget(state);
+      const reached = done >= goal;
+      $('daily-bar').style.width = `${Math.min(100, (done / goal) * 100)}%`;
+      $('daily-bar').className = `h-full ${reached ? 'bg-emerald-400' : 'bg-sky-400'} rounded-full transition-all duration-500`;
+      $('daily-text').textContent = reached ? `✓ ${done} today` : `${done} / ${goal} today`;
+      $('daily-track').setAttribute('aria-label', reached
+        ? `Today's goal done: ${done} questions answered`
+        : `Today's goal: ${done} of ${goal} questions answered`);
     }
 
     function renderPractice() {
@@ -3076,7 +3265,7 @@
         return;
       }
       if (which === 'done') {
-        $('daily-done-text').textContent = dailyDoneText(state.today, c);
+        $('daily-done-text').textContent = dailyDoneText(state.today, c, ui.doneReason, Engine.dailyTarget(state));
         $('done-sprint-btn').classList.toggle('hidden', !Engine.sprintUnlocked(state, getMax()));
         return;
       }
@@ -3118,6 +3307,7 @@
       roundBadge.textContent = `${ui.questionNo} / ${CONFIG.SPRINT_ROUND_LENGTH}`;
       roundBadge.setAttribute('aria-label', `Fact ${ui.questionNo} of ${CONFIG.SPRINT_ROUND_LENGTH}`);
       $('hint-btn').classList.toggle('hidden', sprint || ui.phase === 'correcting' || ui.phase === 'revealing');
+      renderNudge();
 
       const banner = $('correction-banner');
       if (ui.banner) {
@@ -3128,6 +3318,16 @@
       }
       renderHint();
       renderAnswer();
+    }
+
+    // The nudge line keeps its space in Learn (invisible when off), so the question doesn't jump.
+    function renderNudge() {
+      const learn = state.tier === 'learn';
+      const on = learn && ui.nudged && ui.phase === 'answering' && !ui.hintOpen;
+      $('hint-btn').classList.toggle('hint-nudge', on);
+      const line = $('hint-nudge');
+      line.classList.toggle('hidden', !learn);
+      line.classList.toggle('invisible', !on);
     }
 
     function renderAnswer() {
@@ -3161,10 +3361,16 @@
     }
 
     // Daily-done card: no zeros. Day 1 talks about facts growing until tomorrow's check-in.
-    function dailyDoneText(t, c) {
+    // `reason` is 'target' when today's goal of answers ended the session, else 'empty'.
+    function dailyDoneText(t, c, reason, goal) {
       const questions = (n) => `${n} ${n === 1 ? 'question' : 'questions'}`;
       let head = '';
-      if (t.answered > 0) {
+      if (reason === 'target') {
+        const bloomed = t.learned > 0
+          ? `${t.learned} ${t.learned === 1 ? 'fact' : 'facts'} bloomed ${STAGES.blooming.icon} today. `
+          : '';
+        head = `That's your ${goal} for today! ${bloomed}`;
+      } else if (t.answered > 0) {
         head = t.learned > 0
           ? `You answered ${questions(t.answered)} and ${t.learned} ${t.learned === 1 ? 'fact' : 'facts'} bloomed ${STAGES.blooming.icon} today! `
           : `You answered ${questions(t.answered)} today. `;
@@ -3437,6 +3643,10 @@
       $('select-hard-btn').setAttribute('aria-pressed', String(!easy));
       $('easy-check').classList.toggle('hidden', !easy);
       $('hard-check').classList.toggle('hidden', easy);
+      const goal = Engine.dailyTarget(state), G = CONFIG.DAILY_TARGET;
+      $('goal-value').textContent = goal;
+      $('goal-minus').disabled = goal <= G.MIN;
+      $('goal-plus').disabled = goal >= G.MAX;
       renderHeader();
     }
 
@@ -3573,6 +3783,13 @@
           e.preventDefault();
           onBackspace();
         } else if (e.key === 'Enter') {
+          // A focused control off the numpad (💡 hint, Go again, tabs…) gets its own Enter, unless an
+          // answer is being typed: then Enter still submits, wherever focus was left.
+          const el = document.activeElement;
+          const onPad = !!el && (el.classList.contains('num-btn') || el.id === 'btn-backspace' || el.id === 'btn-submit');
+          const typing = acceptsDigits() && ui.input.length > 0;
+          if (el && el !== document.body && !onPad && !typing && el.getClientRects().length > 0 &&
+              el.matches('button, a, input, textarea, select, label')) return;
           e.preventDefault();
           onEnter();
         }
@@ -3587,8 +3804,19 @@
       $('go-again-btn').addEventListener('click', goAgain);
       $('summary-learn-btn').addEventListener('click', () => setTier('learn'));
 
-      // Page hidden / shown
+      // Another tab saved: take its progress (the event never fires for this tab's own writes).
+      window.addEventListener('storage', (e) => {
+        if (e.key === null || e.key === CONFIG.STORAGE_KEY) reloadIfStale();
+      });
+      // Restored from the back/forward cache: storage events may have been missed meanwhile.
+      window.addEventListener('pageshow', (e) => {
+        if (e.persisted) reloadIfStale();
+      });
+
+      // Page hidden / shown. On return, first check for progress saved elsewhere meanwhile (a
+      // suspended or discarded tab can miss storage events); reloading also re-enters Practice.
       document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && reloadIfStale()) return;
         if (ui.view !== 'practice') return;
         if (document.visibilityState === 'hidden') leavePractice();
         else enterPractice();
@@ -3644,6 +3872,18 @@
       $('n-slider').addEventListener('input', (e) => updateN(parseInt(e.target.value, 10)));
       $('n-minus').addEventListener('click', () => { sfx.playTap(); updateN(state.customN - 1); });
       $('n-plus').addEventListener('click', () => { sfx.playTap(); updateN(state.customN + 1); });
+
+      // Daily goal. Practice needs no reset: a kept question resumes, and the done card re-checks the
+      // goal on the next visit (enterPractice → nextQuestion).
+      const updateGoal = (step) => {
+        const G = CONFIG.DAILY_TARGET;
+        sfx.playTap();
+        state.dailyTarget = Math.max(G.MIN, Math.min(G.MAX, Engine.dailyTarget(state) + step * G.STEP));
+        saveState();
+        syncSettingsUI();
+      };
+      $('goal-minus').addEventListener('click', () => updateGoal(-1));
+      $('goal-plus').addEventListener('click', () => updateGoal(1));
 
       // Save / restore progress
       $('export-file-btn').addEventListener('click', exportFile);
