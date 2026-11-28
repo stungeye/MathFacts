@@ -37,6 +37,31 @@ scheduler. `drill()`, `ui.forced` and the forced-fact branch in `startSprint` ar
 box still shows the fact's stage, accuracy, next check-in and Sprint speed, and the map subtitles no
 longer mention practising.
 
+**Status (2026-11-28):** batch C (items 7, 8) implemented, not committed; 24/24 engine tests pass.
+Sprint is played in rounds of 15 (`CONFIG.SPRINT_ROUND_LENGTH`) from the gate ("A round is 15 facts…").
+A small "N / 15" badge replaces the ticking tenths clock, and the shrinking bar stays. After the last
+answer a summary card shows "N / 15 right", "💨 N facts were faster than before" (distinct facts that
+beat their saved `sprintMs`; hidden at 0) and a personal-best line. The best is saved as
+`state.sprintBest = { correct, avgMs }`: more right answers wins, and on a tie a lower average time
+for the right answers wins. `SCHEMA_VERSION` is 5 and older saves load with no best. "Go again" and
+"Back to Learn" act only on a tap, and Enter does nothing on the summary. A 6-fact pool works, with
+facts repeating but never back to back. **Resume rule:** leaving Practice mid-round (nav tab or page
+hidden) throws the open question away uncounted with no penalty, and the round resumes: the gate says
+"⚡ Keep going? You're on fact 7 of 15". Switching to Learn, changing mode or resetting drops an
+unfinished round, which is not scored. Round tallies last for the page session only. New engine
+functions are `newSprintRound`, `recordSprintRound`, `finishSprintRound`, `learnStage` and
+`sprintStage`, and `applySprintAnswer` now also returns `prevMs`. Growth stages are used everywhere a
+child looks: 🌰 Seed (box 0) → 🌱 Sprouting (1–2, peach `orange-200`, replacing rose) → 🌿 Growing (3,
+amber) → 🌸 Blooming (4–5, emerald). They appear in the bar caption ("6 blooming · 9 growing · 1
+sprouting"), the pill, the toasts ("7 × 8 is growing! 🌿", "7 × 8 bloomed! 🌸", "7 × 8 sprouted! 🌱"),
+the map legend and cells, the inspector, the done card, the lock card and Settings. "Planted" became
+"growing" everywhere (`masteryCounts().growing`, `#mastery-bar-growing`), and "Mastered" became
+"Blooming" in child-facing text. Sprint stages are 🔒 Locked → ✨ Warming up (sprint box 0–1) → 💨 Quick
+(2–3) → ⚡ Instant (4–5). The Sprint toast names a new stage, otherwise shows "Faster! ⚡ 1.2s" or
+"⚡ 1.2s". Box numbers now appear only in the inspector's small "For grown-ups: Learn box 2 of 5" line.
+At the user's request the purple "×" logo square was removed from the header. "⚡ Sprint" now fits on
+one line at 375 px.
+
 ---
 
 ## 1. Schedule check-ins by calendar day, not by hours (core loop bug)

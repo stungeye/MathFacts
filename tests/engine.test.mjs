@@ -67,7 +67,8 @@ test('0. engine section is pure (no DOM, storage, clock or randomness)', () => {
   }
   for (const name of ['createEmptyState', 'migrate', 'rollToday', 'getFact', 'isDue', 'selectNextFact',
     'applyLearnAnswer', 'sprintUnlocked', 'selectNextSprintFact', 'applySprintAnswer', 'getHint',
-    'masteryCounts', 'localDateKey']) {
+    'masteryCounts', 'localDateKey', 'newSprintRound', 'recordSprintRound', 'finishSprintRound',
+    'learnStage', 'sprintStage']) {
     assert.equal(typeof Engine[name], 'function', `Engine.${name} missing`);
   }
 });
@@ -689,31 +690,145 @@ test('18. new facts come in strategy order: hints only lean on facts met earlier
   assert.ok(easy.slice(17, 30).every((k) => k.split('x').includes('2')));
 });
 
-test('19. masteryCounts splits the deck into mastered / planted (box 3) / learning, and counts due check-ins', () => {
+test('19. masteryCounts splits the deck into blooming (mastered) / growing (box 3) / sprouting, and counts due check-ins', () => {
   const s = fresh();
   let c = Engine.masteryCounts(s, 9, T0);
-  assert.deepEqual([c.total, c.mastered, c.planted, c.workingSet, c.checkInsDue], [81, 0, 0, 0, 0]);
+  assert.deepEqual([c.total, c.mastered, c.growing, c.workingSet, c.checkInsDue], [81, 0, 0, 0, 0]);
 
-  // Day 1: a fast known fact is planted (box 3); a slower one is learning (box 2).
+  // Day 1: a fast known fact is growing (box 3); a slower one is sprouting (box 2).
   learn(s, 2, 3, { elapsedMs: 1000 });
   learn(s, 2, 4, { elapsedMs: 6000 });
   c = Engine.masteryCounts(s, 9, T0);
-  assert.deepEqual([c.mastered, c.planted, c.workingSet, c.checkInsDue], [0, 1, 1, 0]);
+  assert.deepEqual([c.mastered, c.growing, c.workingSet, c.checkInsDue], [0, 1, 1, 0]);
 
-  // Next morning the planted fact is a due check-in (box 1–2 facts never count as check-ins).
+  // Next morning the growing fact is a due check-in (box 1–2 facts never count as check-ins).
   const morning = at(2026, 11, 29, 8);
   c = Engine.masteryCounts(s, 9, morning);
   assert.equal(c.checkInsDue, 1);
   assert.ok(c.dueNow >= c.checkInsDue);
 
-  // Remembering it masters it: it leaves "planted" and is no longer due.
+  // Remembering it masters it: it leaves "growing" and is no longer due.
   assert.equal(learn(s, 2, 3, { now: morning }).outcome, 'mastered');
   c = Engine.masteryCounts(s, 9, morning);
-  assert.deepEqual([c.mastered, c.planted, c.checkInsDue], [1, 0, 0]);
+  assert.deepEqual([c.mastered, c.growing, c.checkInsDue], [1, 0, 0]);
 
   // A due box 4 fact is also a check-in.
   c = Engine.masteryCounts(s, 9, midnightAfter(morning, 3));
   assert.equal(c.checkInsDue, 1);
+});
+
+// Six blooming facts: the smallest pool Sprint unlocks with.
+function sprintReady(s = fresh()) {
+  for (const [a, b] of [[2, 3], [3, 2], [4, 5], [5, 4], [6, 7], [7, 6]]) setFact(s, a, b, { box: 4, dueAt: T0 + 3 * DAY });
+  return s;
+}
+
+test('20. a Sprint round ends after SPRINT_ROUND_LENGTH answers, works on a 6-fact pool, and counts faster facts', () => {
+  const L = CONFIG.SPRINT_ROUND_LENGTH;
+  assert.ok(L >= 15 && L <= 20, 'round length is 15–20');
+  const s = sprintReady();
+  setFact(s, 6, 7, { sprintBox: 2, sprintMs: 2000 });   // has a saved time to beat
+  setFact(s, 2, 3, { sprintBox: 2, sprintMs: 1000 });
+  assert.equal(Engine.sprintUnlocked(s, 9), true);
+  const round = Engine.newSprintRound();
+  const rng = mulberry32(7);
+  const seen = new Set();
+  let current = null, done = false, beat67 = 0;
+  for (let i = 0; i < L; i++) {
+    assert.equal(done, false, `round ended early at question ${i}`);
+    const q = Engine.selectNextSprintFact(s, { rng, max: 9, current });
+    assert.ok(q, 'a 6-fact pool always has a next fact');
+    if (current) assert.ok(!(q.a === current.a && q.b === current.b), 'no back-to-back repeat');
+    seen.add(key(q.a, q.b));
+    // 6×7 is always quicker than before (beats it at most once per answer); 2×3 is always slower; one timeout.
+    const result = i === 3 ? 'timeout' : 'correct';
+    const elapsedMs = key(q.a, q.b) === '6x7' ? 900 : 1500;
+    const r = sprint(s, q.a, q.b, result, { elapsedMs });
+    if (key(q.a, q.b) === '6x7' && result === 'correct' && r.prevMs > 900) beat67++;
+    done = Engine.recordSprintRound(round, { a: q.a, b: q.b, result, elapsedMs: result === 'correct' ? elapsedMs : 0, prevMs: r.prevMs });
+    current = q;
+  }
+  assert.equal(done, true, 'round ends on its own at the last question');
+  assert.equal(round.asked, L);
+  assert.equal(round.correct, L - 1);
+  assert.equal(seen.size, 6, 'the whole small pool comes up');
+  // Distinct facts only; a fact's first-ever time (prevMs 0) never counts as "faster".
+  assert.ok(beat67 > 0, '6×7 was answered right at least once');
+  assert.deepEqual(plain(round.faster), ['6x7']);
+  assert.ok(!round.faster.includes('2x3'));
+
+  // prevMs is the saved time before the answer.
+  const s2 = sprintReady();
+  setFact(s2, 4, 5, { sprintMs: 2000 });
+  const r = sprint(s2, 4, 5, 'correct', { elapsedMs: 1000 });
+  assert.equal(r.prevMs, 2000);
+  assert.equal(r.fact.sprintMs, 1500);
+  assert.equal(sprint(s2, 5, 4, 'correct', { elapsedMs: 1000 }).prevMs, 0);
+});
+
+test('21. personal best: first round, a better score, a quicker tie; worse rounds and 0 right never replace it', () => {
+  const s = fresh();
+  assert.equal(s.sprintBest, null);
+  const roundOf = (correctTimes, wrong) => {
+    const round = Engine.newSprintRound();
+    correctTimes.forEach((ms, i) => Engine.recordSprintRound(round, { a: 2, b: i + 1, result: 'correct', elapsedMs: ms }));
+    for (let i = 0; i < wrong; i++) Engine.recordSprintRound(round, { a: 3, b: 3, result: 'wrong' });
+    return round;
+  };
+  // 0 right: no best yet.
+  let sum = Engine.finishSprintRound(s, roundOf([], 15));
+  assert.deepEqual([sum.correct, sum.total, sum.newBest, sum.firstBest], [0, 15, false, false]);
+  assert.equal(s.sprintBest, null);
+  // First round with right answers.
+  sum = Engine.finishSprintRound(s, roundOf([1000, 2000], 13));
+  assert.deepEqual([sum.newBest, sum.firstBest, sum.quickerTie, sum.avgMs], [true, true, false, 1500]);
+  assert.deepEqual(plain(s.sprintBest), { correct: 2, avgMs: 1500 });
+  // Worse score, even if quicker: not a best.
+  sum = Engine.finishSprintRound(s, roundOf([500], 14));
+  assert.equal(sum.newBest, false);
+  assert.deepEqual(plain(sum.best), { correct: 2, avgMs: 1500 });
+  // Same score, slower: not a best. Same score, quicker: a best.
+  assert.equal(Engine.finishSprintRound(s, roundOf([1500, 1600], 13)).newBest, false);
+  sum = Engine.finishSprintRound(s, roundOf([1000, 1000], 13));
+  assert.deepEqual([sum.newBest, sum.firstBest, sum.quickerTie], [true, false, true]);
+  // More right: a best.
+  sum = Engine.finishSprintRound(s, roundOf([3000, 3000, 3000], 12));
+  assert.deepEqual([sum.newBest, sum.quickerTie], [true, false]);
+  assert.deepEqual(plain(s.sprintBest), { correct: 3, avgMs: 3000 });
+});
+
+test('22. migrate: sprintBest survives a v5 round trip; v4 saves and garbage load with no best', () => {
+  assert.equal(CONFIG.SCHEMA_VERSION, 5);
+  const s = sprintReady();
+  s.sprintBest = { correct: 12, avgMs: 1400 };
+  const json = JSON.parse(JSON.stringify(s));
+  assert.deepEqual(plain(Engine.migrate(json, T0 + DAY)), json);
+
+  const v4 = { ...JSON.parse(JSON.stringify(sprintReady())), schemaVersion: 4 };
+  delete v4.sprintBest;
+  const m = Engine.migrate(v4, T0);
+  assert.equal(m.schemaVersion, 5);
+  assert.equal(m.sprintBest, null);
+  assert.equal(Object.keys(m.facts).length, 6);
+  assertValidState(m);
+  for (const bad of [5, 'x', [], { correct: 'a' }, { correct: 0, avgMs: 10 }, { correct: -3 }]) {
+    assert.equal(Engine.migrate({ ...json, sprintBest: bad }, T0).sprintBest, null, JSON.stringify(bad));
+  }
+  assert.deepEqual(plain(Engine.migrate({ ...json, sprintBest: { correct: 9.6, avgMs: -5 } }, T0).sprintBest),
+    { correct: 10, avgMs: 0 });
+});
+
+test('23. growth stages cover every box and agree with masteryCounts', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map((b) => Engine.learnStage(b)),
+    ['seed', 'sprouting', 'sprouting', 'growing', 'blooming', 'blooming']);
+  const st = (box, sprintBox) => Engine.sprintStage({ ...plain(Engine.getFact(fresh(), 1, 1)), box, sprintBox });
+  assert.deepEqual([st(3, 5), st(4, 0), st(4, 1), st(4, 2), st(5, 3), st(4, 4), st(5, 5)],
+    ['locked', 'warmingUp', 'warmingUp', 'quick', 'quick', 'instant', 'instant']);
+  const s = fresh();
+  [[1, 1, 1], [1, 2, 2], [1, 3, 3], [1, 4, 4], [1, 5, 5], [1, 6, 3]].forEach(([a, b, bx]) => setFact(s, a, b, { box: bx, dueAt: T0 + DAY }));
+  setFact(s, 1, 5, { sprintBox: 4 });
+  const c = Engine.masteryCounts(s, 9, T0);
+  assert.deepEqual([c.workingSet, c.growing, c.mastered, c.instant, c.total], [2, 2, 2, 1, 81]);
 });
 
 // ---------- run ----------

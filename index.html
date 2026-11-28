@@ -55,9 +55,6 @@
   <!-- Top Navigation & Status Bar -->
   <header class="w-full max-w-md mx-auto px-3 min-[375px]:px-4 pt-4 pb-2 flex items-center justify-between border-b border-slate-800/80">
     <div class="flex items-center gap-2">
-      <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
-        <span class="font-display text-xl font-bold text-white">×</span>
-      </div>
       <div>
         <h1 class="font-display text-lg font-bold tracking-tight leading-none text-white">MathSprout</h1>
         <span id="mode-badge" class="text-[11px] font-semibold uppercase tracking-wider text-indigo-400">Easy (1–9)</span>
@@ -105,26 +102,26 @@
       <div class="w-full">
         <div class="flex justify-between text-xs text-slate-400 mb-1 font-medium">
           <span id="mastery-label">Deck Mastery</span>
-          <span id="mastery-stats" class="text-indigo-400 font-semibold">Mastered 0 / 81</span>
+          <span id="mastery-stats" class="text-emerald-400 font-semibold">0 blooming</span>
         </div>
-        <!-- Learn: stacked Mastered / Planted (box 3) / Learning (box 1–2). Sprint: one bar. -->
+        <!-- Learn: stacked growth stages Blooming (box 4–5) / Growing (box 3) / Sprouting (box 1–2). Sprint: one bar. -->
         <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800/80 p-0.5">
           <div id="mastery-track" role="img" class="h-full flex rounded-full overflow-hidden">
             <div id="mastery-bar" class="h-full bg-emerald-400 transition-all duration-500" style="width: 0%"></div>
-            <div id="mastery-bar-planted" class="h-full bg-amber-400 transition-all duration-500" style="width: 0%"></div>
-            <div id="mastery-bar-learning" class="h-full bg-indigo-400/80 transition-all duration-500" style="width: 0%"></div>
+            <div id="mastery-bar-growing" class="h-full bg-amber-400 transition-all duration-500" style="width: 0%"></div>
+            <div id="mastery-bar-sprouting" class="h-full bg-orange-200 transition-all duration-500" style="width: 0%"></div>
           </div>
         </div>
       </div>
 
-      <!-- Sprint Locked (fewer than 6 facts mastered in Learn) -->
+      <!-- Sprint Locked (fewer than 6 facts Blooming in Learn) -->
       <div id="sprint-locked-card" class="hidden flex-1 min-h-[210px] bg-slate-900/90 border border-amber-500/30 rounded-3xl p-6 flex flex-col items-center justify-center text-center shadow-xl space-y-3">
         <div class="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-2xl">
           🔒
         </div>
-        <h2 class="font-display text-xl font-bold text-white">Master 6 Facts First!</h2>
+        <h2 class="font-display text-xl font-bold text-white">Get 6 Facts Blooming First!</h2>
         <p class="text-xs text-slate-300 leading-relaxed max-w-xs">
-          <strong>⚡ Sprint</strong> checks how fast you remember facts you have already mastered. You get 3.5 seconds for each one.
+          <strong>⚡ Sprint</strong> checks how fast you remember your 🌸 Blooming facts. You get 3.5 seconds for each one.
         </p>
         <div class="w-full max-w-[220px]">
           <div class="flex justify-between text-[11px] font-semibold text-amber-300 mb-1">
@@ -134,19 +131,38 @@
             <div id="locked-progress-bar" class="h-full bg-amber-400 rounded-full transition-all duration-500" style="width: 0%"></div>
           </div>
         </div>
-        <p class="text-[11px] text-slate-400 leading-relaxed max-w-xs">Facts unlock after you remember them on another day in Learn.</p>
+        <p class="text-[11px] text-slate-400 leading-relaxed max-w-xs">A fact blooms when you remember it on another day in Learn.</p>
         <button id="return-to-learn-btn" class="mt-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white shadow-lg shadow-indigo-500/20 transition active:scale-95">
           Back to Learn Mode
         </button>
       </div>
 
-      <!-- Sprint Start Gate (the timer never starts without a tap) -->
+      <!-- Sprint Start Gate (the timer never starts without a tap). Also resumes a round left part-way. -->
       <div id="sprint-gate-card" class="hidden flex-1 min-h-[210px] bg-slate-900/90 border border-amber-500/30 rounded-3xl p-6 flex flex-col items-center justify-center text-center shadow-xl space-y-4">
-        <h2 class="font-display text-2xl font-bold text-white">⚡ Ready?</h2>
-        <p class="text-sm text-slate-300 leading-relaxed max-w-xs">You'll have 3.5 seconds for each fact.</p>
+        <h2 id="sprint-gate-title" class="font-display text-2xl font-bold text-white">⚡ Ready?</h2>
+        <p id="sprint-gate-text" class="text-sm text-slate-300 leading-relaxed max-w-xs"></p>
         <button id="sprint-start-btn" class="px-10 py-4 rounded-2xl bg-amber-500 hover:bg-amber-400 font-display text-2xl font-bold text-slate-950 shadow-lg shadow-amber-500/25 transition active:scale-95">
           Start
         </button>
+      </div>
+
+      <!-- Sprint Round Summary (the next round starts only from a tap) -->
+      <div id="sprint-summary-card" class="hidden flex-1 min-h-[210px] bg-slate-900/90 border border-amber-500/30 rounded-3xl p-6 flex flex-col items-center justify-center text-center shadow-xl space-y-3">
+        <h2 class="font-display text-xl font-bold text-white">Round done! ⚡</h2>
+        <p class="font-display font-bold leading-none">
+          <span id="summary-correct" class="text-5xl text-amber-300">0</span><span class="text-2xl text-slate-500"> / <span id="summary-total">15</span></span>
+        </p>
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-400 -mt-1">right</p>
+        <p id="summary-faster" class="hidden text-sm text-slate-300 leading-relaxed max-w-xs"></p>
+        <p id="summary-best" class="text-sm font-semibold text-amber-200 leading-relaxed max-w-xs"></p>
+        <div class="flex flex-wrap gap-2 justify-center pt-1">
+          <button id="go-again-btn" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition active:scale-95">
+            Go again
+          </button>
+          <button id="summary-learn-btn" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-bold text-white shadow-lg shadow-indigo-500/20 transition active:scale-95">
+            Back to Learn
+          </button>
+        </div>
       </div>
 
       <!-- Daily Done (Learn) -->
@@ -174,10 +190,11 @@
         <!-- Spaced Repetition Status Pill -->
         <div class="absolute top-3.5 left-4 right-4 flex items-center justify-between">
           <span id="srs-status-pill" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/20">
-            New Fact
+            🌰 Seed
           </span>
-          <span id="sprint-clock-badge" class="hidden text-xs font-display font-bold text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2.5 py-0.5 rounded-full">
-            3.5s
+          <!-- Sprint: where you are in the round (no ticking clock; the shrinking bar shows the time) -->
+          <span id="sprint-round-badge" class="hidden text-xs font-display font-bold text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2.5 py-0.5 rounded-full">
+            1 / 15
           </span>
           <button id="hint-btn" class="text-xs font-semibold text-amber-400 hover:text-amber-300 flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 active:scale-95 transition">
             <span>💡 Visual Hint</span>
@@ -271,6 +288,8 @@
         <div id="cell-inspector" class="mt-3 p-3 rounded-xl bg-slate-950 border border-slate-800">
           <div id="inspector-title" class="font-display font-bold text-base text-white">Select a tile</div>
           <div id="inspector-meta" class="text-xs text-slate-400">Tap any square in the grid above</div>
+          <!-- Leitner box numbers, for grown-ups only -->
+          <div id="inspector-detail" class="hidden mt-1 text-[10px] text-slate-500"></div>
         </div>
       </div>
     </section>
@@ -325,10 +344,10 @@
         <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800/90 space-y-2">
           <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400">Two-Tier Learning Science</h3>
           <p class="text-xs text-slate-400 leading-relaxed">
-            <strong>1. Learn:</strong> Take your time, and use a hint if you need one. A fact is <strong>Mastered</strong> when you remember it on a later day, not just right after you practised it. Spacing practice out over days is what makes facts stick.
+            <strong>1. Learn:</strong> Take your time, and use a hint if you need one. Each fact grows from 🌰 Seed to 🌱 Sprouting to 🌿 Growing. It is <strong>🌸 Blooming</strong> when you remember it on a later day, not just right after you practised it. Spacing practice out over days is what makes facts stick.
           </p>
           <p class="text-xs text-slate-400 leading-relaxed">
-            <strong>2. ⚡ Sprint:</strong> Sprint unlocks when you have 6 Mastered facts. You get 3.5 seconds for each one, so you learn to just know the answer without counting.
+            <strong>2. ⚡ Sprint:</strong> Sprint unlocks when you have 6 Blooming facts. A round is 15 facts with 3.5 seconds for each one, so you learn to just know the answer without counting.
           </p>
         </div>
 
@@ -338,7 +357,7 @@
             Reset Learning Progress
           </button>
           <div id="reset-confirm-box" class="hidden mt-2 p-3 rounded-xl bg-rose-950/60 border border-rose-500/40 text-center space-y-2">
-            <p class="text-xs text-rose-200">Erase all mastery boxes and streaks?</p>
+            <p class="text-xs text-rose-200">Erase all your facts' growth, Sprint best and days streak?</p>
             <div class="flex gap-2 justify-center">
               <button id="confirm-reset-yes" class="px-3 py-1 rounded-lg bg-rose-600 text-white text-xs font-bold">Yes, Reset</button>
               <button id="confirm-reset-no" class="px-3 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold">Cancel</button>
@@ -377,7 +396,7 @@
     const HOUR = 3_600_000, DAY = 24 * HOUR;
     const CONFIG = {
       STORAGE_KEY: 'mathsprout_srs_v2',   // keep the key so existing saves load
-      SCHEMA_VERSION: 4,
+      SCHEMA_VERSION: 5,
       LEARN_TURN_INTERVALS: { 1: 2, 2: 6 },            // boxes 1–2: due after N Learn turns
       LEARN_DAY_INTERVALS: {                            // boxes 3–5: due at the start of local day D+N
         3: 1,           // "check tomorrow": any time tomorrow, even early in the morning
@@ -392,7 +411,8 @@
       NEW_PER_DAY: 8,             // max not-yet-known new facts entering the working set per local day
       SPRINT_DURATION_MS: 3500,
       SPRINT_INTERVALS: [0, 2, 5, 12, 25, 50],          // sprint boxes 0–5, in Sprint turns
-      SPRINT_MIN_POOL: 6,         // Learn-mastered facts needed before Sprint unlocks
+      SPRINT_MIN_POOL: 6,         // Blooming (box 4–5) facts needed before Sprint unlocks
+      SPRINT_ROUND_LENGTH: 15,    // questions per Sprint round (facts repeat when the pool is small)
       FEEDBACK_MS: { learnCorrect: 600, sprintCorrect: 450, sprintReveal: 2200 },
       N_MIN: 10, N_MAX: 25, N_DEFAULT: 12,
     };
@@ -423,6 +443,7 @@
         return {
           schemaVersion: CONFIG.SCHEMA_VERSION, tier: 'learn', mode: 'easy', customN: CONFIG.N_DEFAULT,
           soundOn: true, dayStreak: 0, lastPracticeDate: '', learnTurn: 0, sprintTurn: 0,
+          sprintBest: null,   // best Sprint round so far: { correct, avgMs } (avgMs = mean time of its right answers)
           today: emptyToday(''), facts: {},
         };
       }
@@ -509,6 +530,12 @@
         } else if (s.today.answered > 0 && s.today.date === localDateKey(now)) {
           s.dayStreak = 1;
           s.lastPracticeDate = s.today.date;
+        }
+
+        // Best Sprint round (v5). Older saves have none.
+        const sb = raw.sprintBest;
+        if (sb && typeof sb === 'object' && !Array.isArray(sb) && isNum(sb.correct) && sb.correct >= 1) {
+          s.sprintBest = { correct: nonNeg(sb.correct), avgMs: nonNeg(sb.avgMs) };
         }
 
         const facts = raw.facts;
@@ -718,6 +745,7 @@
       function applySprintAnswer(state, { a, b, result, elapsedMs = 0, now }) {
         const k = factKey(a, b);
         const f = { ...getFact(state, a, b) };
+        const prevMs = f.sprintMs;   // the saved time before this answer (0 = no time yet)
         notePractice(state, now);
         state.sprintTurn++;
         if (result === 'correct') {
@@ -729,7 +757,54 @@
           f.sprintDueTurn = state.sprintTurn + 2;
         }
         state.facts[k] = f;
-        return { result, fact: f };
+        return { result, fact: f, prevMs };
+      }
+
+      // ---------- Sprint rounds ----------
+      // A round is CONFIG.SPRINT_ROUND_LENGTH answered questions. The tally is page-session only;
+      // only the best round is saved. The child is compared only with their own past rounds.
+      function newSprintRound() {
+        return { asked: 0, correct: 0, correctMs: 0, faster: [] };
+      }
+      // Counts one answered question; returns true when the round is complete.
+      function recordSprintRound(round, { a, b, result, elapsedMs = 0, prevMs = 0 }) {
+        round.asked++;
+        if (result === 'correct') {
+          round.correct++;
+          round.correctMs += Math.round(elapsedMs);
+          const k = factKey(a, b);
+          // "Faster": beat the fact's saved Sprint time (distinct facts; a first-ever time doesn't count).
+          if (prevMs > 0 && elapsedMs < prevMs && !round.faster.includes(k)) round.faster.push(k);
+        }
+        return round.asked >= CONFIG.SPRINT_ROUND_LENGTH;
+      }
+      // Scores a finished round and keeps the personal best: more right answers wins; on a tie, a
+      // lower average time for the right answers wins.
+      function finishSprintRound(state, round) {
+        const avgMs = round.correct > 0 ? Math.round(round.correctMs / round.correct) : 0;
+        const prev = state.sprintBest;
+        const newBest = round.correct > 0 &&
+          (!prev || round.correct > prev.correct || (round.correct === prev.correct && avgMs < prev.avgMs));
+        if (newBest) state.sprintBest = { correct: round.correct, avgMs };
+        return {
+          correct: round.correct, total: round.asked, faster: round.faster.length, avgMs,
+          newBest, firstBest: newBest && !prev, quickerTie: newBest && !!prev && round.correct === prev.correct,
+          best: state.sprintBest,
+        };
+      }
+
+      // ---------- Growth stages (what a child sees; names and icons live in the UI) ----------
+      // Learn: seed (box 0) → sprouting (1–2) → growing (3, waiting for its next-day check-in) → blooming (4–5).
+      function learnStage(box) {
+        if (box >= 4) return 'blooming';
+        if (box === 3) return 'growing';
+        return box >= 1 ? 'sprouting' : 'seed';
+      }
+      // Sprint: locked (not blooming yet) → warmingUp (sprint box 0–1) → quick (2–3) → instant (4–5).
+      function sprintStage(fact) {
+        if (fact.box < 4) return 'locked';
+        if (fact.sprintBox >= 4) return 'instant';
+        return fact.sprintBox >= 2 ? 'quick' : 'warmingUp';
       }
 
       // ---------- Hints ----------
@@ -819,23 +894,26 @@
       // ---------- Summary ----------
       function masteryCounts(state, max, now) {
         const all = allInRange(state, max);
-        let mastered = 0, instant = 0, workingSet = 0, planted = 0, dueNow = 0, checkInsDue = 0;
+        // mastered = blooming (box 4–5), growing = box 3, workingSet = sprouting (box 1–2).
+        let mastered = 0, instant = 0, workingSet = 0, growing = 0, dueNow = 0, checkInsDue = 0;
         for (const { fact } of all) {
-          if (fact.box >= 4) mastered++;
-          if (fact.box >= 4 && fact.sprintBox >= 4) instant++;
-          if (fact.box === 1 || fact.box === 2) workingSet++;
-          if (fact.box === 3) planted++;                       // waiting for its next-day check-in
+          const stage = learnStage(fact.box);
+          if (stage === 'blooming') mastered++;
+          if (sprintStage(fact) === 'instant') instant++;
+          if (stage === 'sprouting') workingSet++;
+          if (stage === 'growing') growing++;                  // waiting for its next-day check-in
           const due = isDue(fact, state, now);
           if (due) dueNow++;
           if (due && fact.box >= 3) checkInsDue++;            // day-based check-ins ready now
         }
-        return { total: all.length, mastered, instant, unlocked: mastered, workingSet, planted, dueNow, checkInsDue };
+        return { total: all.length, mastered, instant, unlocked: mastered, workingSet, growing, dueNow, checkInsDue };
       }
 
       return {
         createEmptyState, migrate, rollToday, getFact, isDue, selectNextFact, applyLearnAnswer,
         sprintUnlocked, selectNextSprintFact, applySprintAnswer, getHint, masteryCounts, localDateKey, factKey,
         localMidnightPlusDays, currentDayStreak, introRank,
+        newSprintRound, recordSprintRound, finishSprintRound, learnStage, sprintStage,
       };
     })();
     /* ENGINE:END */
@@ -978,7 +1056,7 @@
       timerFrame: null,
       // view state
       view: 'practice',
-      idleCard: null,         // gate | locked | done (when phase is idle)
+      idleCard: null,         // gate | locked | done | summary (when phase is idle)
       startFact: null,        // the fact as it was when the question appeared (for the pill)
       hintOpen: false,
       banner: null,           // HTML for the correction / reveal banner
@@ -986,16 +1064,56 @@
       extraPractice: false,   // "Keep practicing" for this page session
       checkInNote: '',        // "3 facts ready for a check-in": shown until the first Learn answer
       run: 0,                // correct answers in a row this page session (success pitch only; never shown)
+      round: null,            // the Sprint round in progress (Engine.newSprintRound); kept while Practice is left
+      questionNo: 0,          // which question of the round is on screen (1-based)
+      summary: null,          // the finished round's result, shown until "Go again" / "Back to Learn"
       heatmapTier: 'learn',
     };
 
-    const TOASTS = {
-      known: 'You know this one! ✓',
-      promoted: 'Nice! +1 Box',
-      mastered: 'Mastered! ★',
-      early: 'Correct! ✓',
-      hinted: 'Nice work using the hint!',
+    // Growth stages: one set of names, icons and colours for the bar, pill, toasts, map and inspector.
+    const STAGES = {
+      seed:      { name: 'Seed',      icon: '🌰', swatch: 'bg-slate-800 border border-slate-700',
+                   cell: 'bg-slate-800/80 text-slate-400 border-slate-700/60',
+                   pill: 'bg-slate-500/15 text-slate-300 border-slate-500/25' },
+      sprouting: { name: 'Sprouting', icon: '🌱', swatch: 'bg-orange-200',
+                   cell: 'bg-orange-200 text-slate-950 border-orange-100',
+                   pill: 'bg-orange-300/15 text-orange-200 border-orange-300/25' },
+      growing:   { name: 'Growing',   icon: '🌿', swatch: 'bg-amber-400',
+                   cell: 'bg-amber-400/90 text-slate-950 border-amber-300',
+                   pill: 'bg-amber-500/15 text-amber-300 border-amber-500/20' },
+      blooming:  { name: 'Blooming',  icon: '🌸', swatch: 'bg-emerald-400',
+                   cell: 'bg-emerald-400 text-slate-950 border-emerald-300',
+                   pill: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/20' },
     };
+    const SPRINT_STAGES = {
+      locked:    { name: 'Locked',     icon: '🔒', swatch: 'bg-slate-900 border border-slate-800',
+                   cell: 'bg-slate-900/70 text-slate-600 border-slate-800/80' },
+      warmingUp: { name: 'Warming up', icon: '✨', swatch: 'bg-sky-500/80',
+                   cell: 'bg-sky-500/85 text-white border-sky-400' },
+      quick:     { name: 'Quick',      icon: '💨', swatch: 'bg-amber-400/90',
+                   cell: 'bg-amber-400/90 text-slate-950 border-amber-300' },
+      instant:   { name: 'Instant',    icon: '⚡', swatch: 'bg-emerald-400',
+                   cell: 'bg-emerald-400 text-slate-950 border-emerald-300' },
+    };
+    const SPRINT_ORDER = ['locked', 'warmingUp', 'quick', 'instant'];
+    const stageOf = (f) => STAGES[Engine.learnStage(f.box)];
+    const sprintStageOf = (f) => SPRINT_STAGES[Engine.sprintStage(f)];
+
+    // Toast after a right Learn answer, in growth-stage words (no box numbers).
+    function learnToast(outcome, a, b, before, after) {
+      const fact = `${a} × ${b}`;
+      if (outcome === 'known') return `You know this one! ${STAGES.growing.icon}`;
+      if (outcome === 'mastered') return `${fact} bloomed! ${STAGES.blooming.icon}`;
+      if (outcome === 'hinted') return 'Nice work using the hint!';
+      if (outcome === 'promoted') {
+        const was = Engine.learnStage(before.box), now = Engine.learnStage(after.box);
+        if (now === 'growing' && was !== 'growing') return `${fact} is growing! ${STAGES.growing.icon}`;
+        if (now === 'sprouting' && was === 'seed') return `${fact} sprouted! ${STAGES.sprouting.icon}`;
+        if (now === 'blooming') return `Still blooming! ${STAGES.blooming.icon}`;
+        return `Nice! Getting stronger ${STAGES.sprouting.icon}`;
+      }
+      return 'Correct! ✓';
+    }
 
     const getMax = () => (state.mode === 'easy' ? 9 : state.customN);
     const productOf = (q) => q.a * q.b;
@@ -1025,18 +1143,16 @@
         document.visibilityState === 'visible';
     }
 
+    // Only the shrinking bar shows the time; there is no ticking number.
     function startTimer() {
       const bar = $('sprint-timer-bar');
-      const badge = $('sprint-clock-badge');
       const D = CONFIG.SPRINT_DURATION_MS;
       bar.style.width = '100%';
-      badge.textContent = `${(D / 1000).toFixed(1)}s`;
       const tick = () => {
         ui.timerFrame = null;
         if (!timerMayRun()) return; // stop quietly, no penalty
         const remaining = Math.max(0, D - (performance.now() - ui.questionStart));
         bar.style.width = `${(remaining / D) * 100}%`;
-        badge.textContent = `${(remaining / 1000).toFixed(1)}s`;
         if (remaining <= 0) sprintTimeout();
         else ui.timerFrame = requestAnimationFrame(tick);
       };
@@ -1053,8 +1169,16 @@
       renderPractice();
     }
 
+    // Sprint's idle screen: locked, the finished round's summary, or the gate (new round or resume).
     function showSprintEntry() {
-      showIdle(Engine.sprintUnlocked(state, getMax()) ? 'gate' : 'locked');
+      if (!Engine.sprintUnlocked(state, getMax())) return showIdle('locked');
+      showIdle(ui.summary ? 'summary' : 'gate');
+    }
+
+    // Drops an unfinished round and any summary (tier switch, settings change, reset).
+    function clearSprintRound() {
+      ui.round = null;
+      ui.summary = null;
     }
 
     function nextQuestion() {
@@ -1063,6 +1187,11 @@
       const max = getMax();
       if (state.tier === 'sprint') {
         if (!Engine.sprintUnlocked(state, max)) return showIdle('locked');
+        if (ui.summary) {                              // the round just ended
+          showIdle('summary');
+          return announce(summaryAnnouncement(ui.summary));
+        }
+        if (!ui.round) return showIdle('gate');       // a round only starts from a tap
         const pick = Engine.selectNextSprintFact(state, { rng: Math.random, max, current: ui.current });
         return beginQuestion(pick);
       }
@@ -1085,17 +1214,35 @@
       ui.banner = null;
       ui.idleCard = null;
       ui.phase = 'answering';
+      ui.questionNo = ui.round ? ui.round.asked + 1 : 0;
       ui.questionStart = performance.now();
       renderPractice();
       if (state.tier === 'sprint') startTimer();
     }
 
+    // Gate tap: start a new round, or carry on with the one left part-way.
     function startSprint() {
       if (ui.phase !== 'idle' || ui.idleCard !== 'gate') return;
       sfx.playTap();
-      const max = getMax();
-      if (!Engine.sprintUnlocked(state, max)) return showIdle('locked');
+      if (!Engine.sprintUnlocked(state, getMax())) return showIdle('locked');
+      if (!ui.round) ui.round = Engine.newSprintRound();
       nextQuestion();
+    }
+
+    // Summary "Go again": a new round, only ever from a tap (Enter does nothing on the summary).
+    function goAgain() {
+      if (ui.phase !== 'idle' || ui.idleCard !== 'summary') return;
+      sfx.playTap();
+      ui.summary = null;
+      if (!Engine.sprintUnlocked(state, getMax())) return showIdle('locked');
+      ui.round = Engine.newSprintRound();
+      nextQuestion();
+    }
+
+    // Called once the last answer of a round is recorded; the summary shows after its feedback.
+    function endRound() {
+      ui.summary = Engine.finishSprintRound(state, ui.round);
+      ui.round = null;
     }
 
     function keepPracticing() {
@@ -1110,7 +1257,8 @@
       cancelPending();
       if (ui.phase === 'answering') {
         if (state.tier === 'sprint') {
-          // Throw the question away with no penalty; the gate shows on return.
+          // Throw the question away with no penalty and without counting it in the round. The round
+          // itself is kept: on return the gate offers "Keep going" from the same question number.
           ui.phase = 'idle';
           ui.idleCard = 'gate';
         } else {
@@ -1185,14 +1333,16 @@
       cancelPending();
 
       if (state.tier === 'sprint') {
-        const r = Engine.applySprintAnswer(state, { a, b, result: correct ? 'correct' : 'wrong', elapsedMs, now: appNow() });
+        const result = correct ? 'correct' : 'wrong';
+        const r = Engine.applySprintAnswer(state, { a, b, result, elapsedMs, now: appNow() });
+        if (ui.round && Engine.recordSprintRound(ui.round, { a, b, result, elapsedMs, prevMs: r.prevMs })) endRound();
         saveState();
         ui.run = correct ? ui.run + 1 : 0;
         if (correct) {
           ui.phase = 'feedback';
           sfx.playSuccess(ui.run);
           renderPractice();
-          toast(`⚡ ${(elapsedMs / 1000).toFixed(1)}s • Box ${r.fact.sprintBox}`, 'text-amber-300');
+          toast(sprintToast(ui.startFact, r.fact, elapsedMs, r.prevMs), 'text-amber-300');
           announce('Correct');
           scheduleAdvance(CONFIG.FEEDBACK_MS.sprintCorrect);
         } else {
@@ -1201,6 +1351,7 @@
         return;
       }
 
+      const before = ui.startFact || Engine.getFact(state, a, b);
       const r = Engine.applyLearnAnswer(state, {
         a, b, correct, elapsedMs, hintUsed: ui.hintUsed, interrupted: ui.interrupted, now: appNow(),
       });
@@ -1212,7 +1363,7 @@
         sfx.playSuccess(ui.run);
         renderPractice();
         const peekedHint = ui.peeked && r.outcome === 'hinted';
-        toast(peekedHint ? 'Correct! (You peeked 👀)' : (TOASTS[r.outcome] || 'Correct! ✓'));
+        toast(peekedHint ? 'Correct! (You peeked 👀)' : learnToast(r.outcome, a, b, before, r.fact));
         announce(peekedHint ? 'Correct. You looked at the map, so this one comes back soon.' : 'Correct');
         scheduleAdvance(CONFIG.FEEDBACK_MS.learnCorrect);
         return;
@@ -1241,6 +1392,7 @@
       if (ui.phase !== 'answering' || state.tier !== 'sprint') return;
       const { a, b } = ui.current;
       Engine.applySprintAnswer(state, { a, b, result: 'timeout', elapsedMs: CONFIG.SPRINT_DURATION_MS, now: appNow() });
+      if (ui.round && Engine.recordSprintRound(ui.round, { a, b, result: 'timeout' })) endRound();
       ui.run = 0;
       saveState();
       reveal(true);
@@ -1257,6 +1409,16 @@
       renderPractice();
       announce(timeUp ? `Time's up. ${a} times ${b} is ${p}.` : `Not quite. ${a} times ${b} is ${p}.`);
       scheduleAdvance(CONFIG.FEEDBACK_MS.sprintReveal);
+    }
+
+    // Toast after a right Sprint answer: a new Sprint stage, or "Faster!" when it beat its saved time.
+    function sprintToast(before, after, elapsedMs, prevMs) {
+      const secs = `${(elapsedMs / 1000).toFixed(1)}s`;
+      const was = SPRINT_ORDER.indexOf(Engine.sprintStage(before));
+      const now = SPRINT_ORDER.indexOf(Engine.sprintStage(after));
+      if (now > was && was > 0) return `${sprintStageOf(after).icon} ${sprintStageOf(after).name}!`;
+      if (prevMs > 0 && elapsedMs < prevMs) return `Faster! ⚡ ${secs}`;
+      return `⚡ ${secs}`;
     }
 
     function toggleHint() {
@@ -1311,6 +1473,7 @@
       sfx.playTap();
       if (ui.view === 'practice') leavePractice();
       cancelPending();
+      clearSprintRound();   // switching tier ends an unfinished round (it is not scored)
       state.tier = tier;
       saveState();
       showView('practice');
@@ -1323,6 +1486,7 @@
     function settingsChanged() {
       saveState();
       syncSettingsUI();
+      clearSprintRound();   // the Sprint pool may have changed
       ui.needsNewQuestion = true;
     }
 
@@ -1333,6 +1497,7 @@
       state.lastPracticeDate = '';
       state.learnTurn = 0;
       state.sprintTurn = 0;
+      state.sprintBest = null;
       state.today = null;
       Engine.rollToday(state, appNow());
       state.tier = 'learn';
@@ -1343,17 +1508,14 @@
       ui.extraPractice = false;
       ui.checkInNote = '';
       ui.run = 0;
+      clearSprintRound();
       ui.needsNewQuestion = true;
       syncSettingsUI();
     }
 
     // ===================== RENDERING =====================
-    const PILL = {
-      indigo: 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/20',
-      purple: 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/20',
-      emerald: 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/20',
-      amber: 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/20',
-    };
+    const PILL_BASE = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full border';
+    const PILL_SPRINT = 'bg-amber-500/15 text-amber-300 border-amber-500/20';
     const ANSWER_BASE = 'min-w-[120px] h-14 px-5 rounded-2xl flex items-center justify-center font-display text-3xl font-bold tracking-wider shadow-inner transition';
 
     function renderHeader() {
@@ -1378,8 +1540,8 @@
 
       const stats = $('mastery-stats');
       const bar = $('mastery-bar');
-      const planted = $('mastery-bar-planted');
-      const learning = $('mastery-bar-learning');
+      const growing = $('mastery-bar-growing');
+      const sprouting = $('mastery-bar-sprouting');
       const pct = (n, of) => `${of > 0 ? (n / of) * 100 : 0}%`;
       if (sprint) {
         $('mastery-label').textContent = 'Sprint Automaticity';
@@ -1387,22 +1549,22 @@
         stats.className = 'text-amber-400 font-semibold';
         bar.style.width = `${c.unlocked > 0 ? Math.round((c.instant / c.unlocked) * 100) : 0}%`;
         bar.className = 'h-full bg-gradient-to-r from-amber-400 to-emerald-400 rounded-full transition-all duration-500';
-        planted.style.width = learning.style.width = '0%';
+        growing.style.width = sprouting.style.width = '0%';
         $('mastery-track').setAttribute('aria-label', `Sprint: ${c.instant} of ${c.unlocked} facts instant`);
       } else {
-        // Stacked, so day 1 visibly fills: Mastered (box 4–5) / Planted (box 3) / Learning (box 1–2).
+        // Stacked growth stages, so day 1 visibly fills: Blooming (box 4–5) / Growing (box 3) / Sprouting (box 1–2).
         $('mastery-label').textContent = 'Deck Mastery';
         stats.innerHTML =
-          `<span class="text-emerald-400">${c.mastered} mastered</span> · ` +
-          `<span class="text-amber-300">${c.planted} planted</span> · ` +
-          `<span class="text-indigo-300">${c.workingSet} learning</span>`;
+          `<span class="text-emerald-400">${c.mastered} blooming</span> · ` +
+          `<span class="text-amber-300">${c.growing} growing</span> · ` +
+          `<span class="text-orange-200">${c.workingSet} sprouting</span>`;
         stats.className = 'font-semibold text-right';
         bar.style.width = pct(c.mastered, c.total);
-        bar.className = 'h-full bg-emerald-400 transition-all duration-500';
-        planted.style.width = pct(c.planted, c.total);
-        learning.style.width = pct(c.workingSet, c.total);
+        bar.className = `h-full ${STAGES.blooming.swatch} transition-all duration-500`;
+        growing.style.width = pct(c.growing, c.total);
+        sprouting.style.width = pct(c.workingSet, c.total);
         $('mastery-track').setAttribute('aria-label',
-          `${c.mastered} mastered, ${c.planted} planted for a check-in, ${c.workingSet} learning, out of ${c.total} facts`);
+          `${c.mastered} blooming, ${c.growing} growing until a check-in, ${c.workingSet} sprouting, out of ${c.total} facts`);
       }
       return c;
     }
@@ -1414,6 +1576,7 @@
       $('sprint-gate-card').classList.toggle('hidden', which !== 'gate');
       $('sprint-locked-card').classList.toggle('hidden', which !== 'locked');
       $('daily-done-card').classList.toggle('hidden', which !== 'done');
+      $('sprint-summary-card').classList.toggle('hidden', which !== 'summary');
 
       if (which === 'locked') {
         const ready = Math.min(c.unlocked, CONFIG.SPRINT_MIN_POOL);
@@ -1426,7 +1589,20 @@
         $('done-sprint-btn').classList.toggle('hidden', !Engine.sprintUnlocked(state, getMax()));
         return;
       }
-      if (which === 'gate') return;
+      if (which === 'gate') {
+        const L = CONFIG.SPRINT_ROUND_LENGTH, secs = CONFIG.SPRINT_DURATION_MS / 1000;
+        const resume = ui.round && ui.round.asked > 0;
+        $('sprint-gate-title').textContent = resume ? '⚡ Keep going?' : '⚡ Ready?';
+        $('sprint-gate-text').textContent = resume
+          ? `You're on fact ${ui.round.asked + 1} of ${L}. You'll have ${secs} seconds for each one.`
+          : `A round is ${L} facts. You'll have ${secs} seconds for each one.`;
+        $('sprint-start-btn').textContent = resume ? 'Keep going' : 'Start';
+        return;
+      }
+      if (which === 'summary') {
+        renderSummary(ui.summary);
+        return;
+      }
       if (!ui.current) return;
 
       const { a, b } = ui.current;
@@ -1436,29 +1612,20 @@
       const sprint = state.tier === 'sprint';
       const pill = $('srs-status-pill');
       const f = ui.startFact || Engine.getFact(state, a, b);
-      if (sprint) {
-        pill.textContent = f.sprintBox === 0 ? '⚡ Sprint New' : `⚡ Sprint Box ${f.sprintBox}`;
-        pill.className = PILL.amber;
-      } else if (f.box === 0) {
-        pill.textContent = 'New Fact';
-        pill.className = PILL.indigo;
-      } else if (f.box <= 2) {
-        pill.textContent = `Learning • Box ${f.box}`;
-        pill.className = PILL.purple;
-      } else if (f.box === 3) {
-        pill.textContent = 'Check-in • Box 3';
-        pill.className = PILL.purple;
-      } else {
-        pill.textContent = `Mastered • Box ${f.box}`;
-        pill.className = PILL.emerald;
-      }
+      // The stage the fact was at when the question appeared (no box numbers).
+      const stage = sprint ? sprintStageOf(f) : stageOf(f);
+      pill.textContent = `${stage.icon} ${stage.name}`;
+      pill.className = `${PILL_BASE} ${sprint ? PILL_SPRINT : stage.pill}`;
 
       const note = $('checkin-note');
       note.textContent = ui.checkInNote;
       note.classList.toggle('hidden', sprint || !ui.checkInNote || ui.phase !== 'answering');
 
       $('sprint-timer-track').classList.toggle('hidden', !sprint);
-      $('sprint-clock-badge').classList.toggle('hidden', !sprint);
+      const roundBadge = $('sprint-round-badge');
+      roundBadge.classList.toggle('hidden', !sprint || !ui.questionNo);
+      roundBadge.textContent = `${ui.questionNo} / ${CONFIG.SPRINT_ROUND_LENGTH}`;
+      roundBadge.setAttribute('aria-label', `Fact ${ui.questionNo} of ${CONFIG.SPRINT_ROUND_LENGTH}`);
       $('hint-btn').classList.toggle('hidden', sprint || ui.phase === 'correcting' || ui.phase === 'revealing');
 
       const banner = $('correction-banner');
@@ -1502,21 +1669,44 @@
       return ui.phase === 'answering' ? hint.text : hint.text.replace(/\?$/, String(productOf(ui.current)));
     }
 
-    // Daily-done card: no zeros. Day 1 talks about facts planted for tomorrow's check.
+    // Daily-done card: no zeros. Day 1 talks about facts growing until tomorrow's check-in.
     function dailyDoneText(t, c) {
       const questions = (n) => `${n} ${n === 1 ? 'question' : 'questions'}`;
       let head = '';
       if (t.answered > 0) {
         head = t.learned > 0
-          ? `You answered ${questions(t.answered)} and mastered ${t.learned} ${t.learned === 1 ? 'fact' : 'facts'} today! `
+          ? `You answered ${questions(t.answered)} and ${t.learned} ${t.learned === 1 ? 'fact' : 'facts'} bloomed ${STAGES.blooming.icon} today! `
           : `You answered ${questions(t.answered)} today. `;
       }
-      if (c.planted > 0) {
-        const are = c.planted === 1 ? 'fact is' : 'facts are';
-        return `${head}${c.planted} ${are} planted for tomorrow's check. Come back tomorrow to see if they stuck!`;
+      if (c.growing > 0) {
+        const are = c.growing === 1 ? 'fact is' : 'facts are';
+        return `${head}${c.growing} ${are} growing ${STAGES.growing.icon} until tomorrow's check-in. Come back tomorrow to see if they bloom!`;
       }
-      if (c.workingSet > 0) return `${head}Come back tomorrow to keep your facts growing!`;
+      if (c.workingSet > 0) return `${head}Come back tomorrow to keep your sprouts growing!`;
       return `${head || 'Nothing is due right now. '}Come back tomorrow for more!`;
+    }
+
+    // Sprint round summary: compared only with the child's own past rounds.
+    function renderSummary(sum) {
+      if (!sum) return;
+      $('summary-correct').textContent = sum.correct;
+      $('summary-total').textContent = sum.total;
+      const faster = $('summary-faster');
+      faster.textContent = sum.faster > 0
+        ? `💨 ${sum.faster} ${sum.faster === 1 ? 'fact was' : 'facts were'} faster than before!`
+        : '';
+      faster.classList.toggle('hidden', sum.faster === 0);
+      let best;
+      if (sum.firstBest) best = '🏆 Your first round! That is your score to beat.';
+      else if (sum.quickerTie) best = `🏆 New personal best: ${sum.correct} right, and quicker than ever!`;
+      else if (sum.newBest) best = '🏆 New personal best!';
+      else if (sum.best) best = `Your best round: ${sum.best.correct} right`;
+      else best = 'Every round makes your facts quicker.';
+      $('summary-best').textContent = best;
+    }
+
+    function summaryAnnouncement(sum) {
+      return `Round done. ${sum.correct} of ${sum.total} right. ${$('summary-faster').textContent} ${$('summary-best').textContent}`;
     }
 
     const TONE_CLASS = { a: 'bg-indigo-400', b: 'bg-amber-400', faded: 'bg-slate-600 opacity-40' };
@@ -1597,28 +1787,14 @@
     }
 
     // ---------- Mastery Map ----------
-    const LEGEND_LEARN = `
-      <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-slate-800 border border-slate-700 inline-block"></span> Unseen</span>
-      <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-rose-500/80 inline-block"></span> Learning (Box 1)</span>
-      <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-400/90 inline-block"></span> Reviewing (Box 2–3)</span>
-      <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-400 inline-block"></span> Mastered (Box 4–5)</span>`;
-    const LEGEND_SPRINT = `
-      <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-slate-900 border border-slate-800 inline-block"></span> Locked</span>
-      <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-sky-500/80 inline-block"></span> Unlocked (Box 0–1)</span>
-      <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-400/90 inline-block"></span> Fast (Box 2–3)</span>
-      <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-400 inline-block"></span> Instant (Box 4–5)</span>`;
+    const legendOf = (stages) => Object.values(stages).map((s) =>
+      `<span class="flex items-center gap-1"><span class="w-3 h-3 rounded ${s.swatch} inline-block"></span> ${s.icon} ${s.name}</span>`).join('');
+    const LEGEND_LEARN = legendOf(STAGES);
+    const LEGEND_SPRINT = legendOf(SPRINT_STAGES);
 
     function cellLook(f, sprintMap) {
-      if (sprintMap) {
-        if (f.box < 4) return { cls: 'bg-slate-900/70 text-slate-600 border-slate-800/80', label: 'locked' };
-        if (f.sprintBox <= 1) return { cls: 'bg-sky-500/85 text-white border-sky-400', label: 'unlocked' };
-        if (f.sprintBox <= 3) return { cls: 'bg-amber-400/90 text-slate-950 border-amber-300', label: 'fast' };
-        return { cls: 'bg-emerald-400 text-slate-950 border-emerald-300', label: 'instant' };
-      }
-      if (f.box === 0) return { cls: 'bg-slate-800/80 text-slate-400 border-slate-700/60', label: 'unseen' };
-      if (f.box === 1) return { cls: 'bg-rose-500/85 text-white border-rose-400', label: 'learning' };
-      if (f.box <= 3) return { cls: 'bg-amber-400/90 text-slate-950 border-amber-300', label: 'reviewing' };
-      return { cls: 'bg-emerald-400 text-slate-950 border-emerald-300', label: 'mastered' };
+      const s = sprintMap ? sprintStageOf(f) : stageOf(f);
+      return { cls: s.cell, label: s.name };
     }
 
     function renderHeatmap() {
@@ -1634,7 +1810,7 @@
       $('hm-tier-learn').setAttribute('aria-pressed', String(!sprintMap));
       $('hm-tier-sprint').setAttribute('aria-pressed', String(sprintMap));
       $('heatmap-subtitle').textContent = sprintMap
-        ? 'Facts join Sprint once they are Mastered in Learn. Tap a square to see how fast you are.'
+        ? 'Facts join Sprint once they are 🌸 Blooming in Learn. Tap a square to see how fast you are.'
         : 'Tap any square to see how well you know it.';
       $('heatmap-legend').innerHTML = sprintMap ? LEGEND_SPRINT : LEGEND_LEARN;
 
@@ -1674,6 +1850,7 @@
     function resetInspector() {
       $('inspector-title').textContent = 'Select a tile';
       $('inspector-meta').textContent = 'Tap any square in the grid above';
+      setDetail($('inspector-detail'), '');
     }
 
     function localDayDiff(fromMs, toMs) {
@@ -1691,32 +1868,42 @@
       return `check-in in ${days} days`;
     }
 
-    const BOX_NAMES = ['Unseen', 'Box 1 (Learning)', 'Box 2 (Reviewing)', 'Box 3 (Reviewing)', 'Box 4 (Mastered)', 'Box 5 (Mastered)'];
-    const SPRINT_NAMES = ['Unlocked (New)', 'Sprint Box 1', 'Sprint Box 2', 'Sprint Box 3', 'Sprint Box 4 (Instant)', 'Sprint Box 5 (Instant)'];
-
     function inspectCell(a, b) {
       sfx.playTap();
       const f = Engine.getFact(state, a, b);
       $('inspector-title').textContent = `${a} × ${b} = ${a * b}`;
       const meta = $('inspector-meta');
+      const detail = $('inspector-detail');
+      const label = (s) => `${s.icon} ${s.name}`;
 
       if (ui.heatmapTier === 'sprint') {
+        const s = sprintStageOf(f);
         if (f.box < 4) {
-          meta.textContent = `Locked • Reach Learn Box 4 first (now Box ${f.box})`;
+          meta.textContent = `${label(s)} • Joins Sprint once it is ${label(STAGES.blooming)} in Learn`;
+          setDetail(detail, `For grown-ups: Learn box ${f.box} of 5 (Sprint opens at box 4)`);
         } else {
           const speed = f.sprintMs > 0 ? ` • Avg ${(f.sprintMs / 1000).toFixed(1)}s` : '';
-          meta.textContent = `${SPRINT_NAMES[f.sprintBox]}${speed}`;
+          meta.textContent = `${label(s)}${speed}`;
+          setDetail(detail, `For grown-ups: Sprint box ${f.sprintBox} of 5`);
         }
         return;
       }
+      const s = stageOf(f);
       if (f.attempts === 0 && f.box === 0) {
-        meta.textContent = 'Unseen • Not practiced yet';
+        meta.textContent = `${label(s)} • Not practised yet`;
+        setDetail(detail, '');
       } else {
-        const parts = [BOX_NAMES[f.box]];
+        const parts = [label(s)];
         if (f.attempts > 0) parts.push(`${Math.round((f.correct / f.attempts) * 100)}% accuracy`);
         if (f.box > 0) parts.push(nextCheckText(f, appNow()));
         meta.textContent = parts.join(' • ');
+        setDetail(detail, `For grown-ups: Learn box ${f.box} of 5`);
       }
+    }
+
+    function setDetail(el, text) {
+      el.textContent = text;
+      el.classList.toggle('hidden', !text);
     }
 
     // ---------- Settings ----------
@@ -1777,6 +1964,8 @@
       $('keep-practicing-btn').addEventListener('click', keepPracticing);
       $('done-sprint-btn').addEventListener('click', () => setTier('sprint'));
       $('return-to-learn-btn').addEventListener('click', () => setTier('learn'));
+      $('go-again-btn').addEventListener('click', goAgain);
+      $('summary-learn-btn').addEventListener('click', () => setTier('learn'));
 
       // Page hidden / shown
       document.addEventListener('visibilitychange', () => {
