@@ -76,9 +76,13 @@
 
     <!-- Streak & Sound Toggle -->
     <div class="flex items-center gap-2">
-      <div class="flex items-center gap-1.5 bg-slate-900 border border-slate-800 px-2 min-[375px]:px-3 py-1.5 rounded-full">
-        <span class="text-amber-400 text-sm">🔥</span>
-        <span id="streak-display" class="font-display font-bold text-sm text-amber-300">0</span>
+      <div id="streak-pill" class="flex items-center gap-1 min-[390px]:gap-1.5 bg-slate-900 border border-slate-800 px-1.5 min-[390px]:px-3 py-1 rounded-full" title="Days practised in a row">
+        <span class="text-amber-400 text-sm" aria-hidden="true">🔥</span>
+        <!-- Days practised in a row; "days" sits under the number so the header fits at 360 px -->
+        <span class="flex flex-col items-center leading-none">
+          <span id="streak-display" class="font-display font-bold text-sm leading-none text-amber-300">0</span>
+          <span id="streak-unit" class="text-[9px] min-[390px]:text-[10px] font-semibold leading-none text-amber-300/70">days</span>
+        </span>
       </div>
       <button id="sound-toggle" aria-label="Sound" aria-pressed="true" class="p-2 rounded-full bg-slate-900 border border-slate-800 text-slate-300 hover:text-white active:scale-95 transition">
         <svg id="sound-on-icon" aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -371,14 +375,16 @@
     const HOUR = 3_600_000, DAY = 24 * HOUR;
     const CONFIG = {
       STORAGE_KEY: 'mathsprout_srs_v2',   // keep the key so existing saves load
-      SCHEMA_VERSION: 3,
+      SCHEMA_VERSION: 4,
       LEARN_TURN_INTERVALS: { 1: 2, 2: 6 },            // boxes 1–2: due after N Learn turns
-      LEARN_TIME_INTERVALS_MS: {                        // boxes 3–5: due after wall-clock time
-        3: 20 * HOUR,   // "check tomorrow" (20 h, so practising at the same time daily counts)
-        4: 3 * DAY,
-        5: 7 * DAY,
-        REPEAT_5: 21 * DAY,                             // a correct answer while already in box 5
+      LEARN_DAY_INTERVALS: {                            // boxes 3–5: due at the start of local day D+N
+        3: 1,           // "check tomorrow": any time tomorrow, even early in the morning
+        4: 3,
+        5: 7,
+        REPEAT_5: 21,                                   // a correct answer while already in box 5
       },
+      MIN_CHECK_GAP_MS: 6 * HOUR, // ...but never sooner than this after the answer (11:50pm → not at 12:05am)
+      STREAK_MAX_GAP_DAYS: 2,     // days-practised streak survives one skipped day
       FAST_MS: 4500,              // first-attempt "already knows it" threshold
       MAX_WORKING_SET: 6,         // max facts in boxes 1–2 before new facts stop being introduced
       NEW_PER_DAY: 8,             // max not-yet-known new facts entering the working set per local day
@@ -414,13 +420,48 @@
       function createEmptyState() {
         return {
           schemaVersion: CONFIG.SCHEMA_VERSION, tier: 'learn', mode: 'easy', customN: CONFIG.N_DEFAULT,
-          soundOn: true, streak: 0, learnTurn: 0, sprintTurn: 0, today: emptyToday(''), facts: {},
+          soundOn: true, dayStreak: 0, lastPracticeDate: '', learnTurn: 0, sprintTurn: 0,
+          today: emptyToday(''), facts: {},
         };
       }
       function localDateKey(now) {
         const d = new Date(now);
         const p = (n) => String(n).padStart(2, '0');
         return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+      }
+      // Local midnight `days` days after the local day containing `now` (DST-safe: 23 h and 25 h days are fine).
+      function localMidnightPlusDays(now, days) {
+        const d = new Date(now);
+        return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime();
+      }
+      // Whole calendar days from date key `from` to date key `to` (both 'YYYY-MM-DD').
+      function dateKeyDiff(from, to) {
+        const utc = (k) => Date.UTC(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, Number(k.slice(8, 10)));
+        return Math.round((utc(to) - utc(from)) / DAY);
+      }
+      // Box 3–5 check-ins: the start of local day D+N, but at least MIN_CHECK_GAP_MS after the answer.
+      function checkInAt(now, days) {
+        return Math.max(localMidnightPlusDays(now, days), now + CONFIG.MIN_CHECK_GAP_MS);
+      }
+
+      // ---------- days-practised streak ----------
+      // Goes up on the first answer of a new local day; one skipped day is forgiven; misses never lower it.
+      function notePractice(state, now) {
+        const date = localDateKey(now);
+        if (state.lastPracticeDate === date) return;
+        if (!state.lastPracticeDate) {
+          state.dayStreak = 1;
+        } else {
+          const gap = dateKeyDiff(state.lastPracticeDate, date);
+          if (gap < 0) return;   // clock went backwards: leave the streak alone
+          state.dayStreak = gap <= CONFIG.STREAK_MAX_GAP_DAYS ? state.dayStreak + 1 : 1;
+        }
+        state.lastPracticeDate = date;
+      }
+      // The streak as it stands now: 0 once too many days have been skipped.
+      function currentDayStreak(state, now) {
+        if (!state.lastPracticeDate) return 0;
+        return dateKeyDiff(state.lastPracticeDate, localDateKey(now)) <= CONFIG.STREAK_MAX_GAP_DAYS ? state.dayStreak : 0;
       }
       function rollToday(state, now) {
         const date = localDateKey(now);
@@ -448,13 +489,24 @@
         if (raw.mode === 'easy' || raw.mode === 'hard') s.mode = raw.mode;
         s.customN = intIn(raw.customN, CONFIG.N_MIN, CONFIG.N_MAX, CONFIG.N_DEFAULT);
         if (typeof raw.soundOn === 'boolean') s.soundOn = raw.soundOn;
-        s.streak = nonNeg(raw.streak);
         s.learnTurn = nonNeg(v3 ? raw.learnTurn : raw.turnCounter);
         s.sprintTurn = nonNeg(v3 ? raw.sprintTurn : raw.sprintTurnCounter);
 
         const t = raw.today;
         if (v3 && t && typeof t === 'object' && typeof t.date === 'string' && DATE_RE.test(t.date)) {
           s.today = { date: t.date, newCount: nonNeg(t.newCount), answered: nonNeg(t.answered), learned: nonNeg(t.learned) };
+        }
+
+        // Days-practised streak (v4). Older saves had a correct-answers `streak`, which is dropped;
+        // a v3 save that already answered today starts at 1 day.
+        if (isNum(raw.schemaVersion) && raw.schemaVersion >= 4) {
+          if (typeof raw.lastPracticeDate === 'string' && DATE_RE.test(raw.lastPracticeDate)) {
+            s.lastPracticeDate = raw.lastPracticeDate;
+            s.dayStreak = nonNeg(raw.dayStreak);
+          }
+        } else if (s.today.answered > 0 && s.today.date === localDateKey(now)) {
+          s.dayStreak = 1;
+          s.lastPracticeDate = s.today.date;
         }
 
         const facts = raw.facts;
@@ -494,6 +546,7 @@
         const k = factKey(a, b);
         const f = { ...getFact(state, a, b) };
         const C = CONFIG;
+        notePractice(state, now);
         state.learnTurn++;
         const T = state.learnTurn;
         f.attempts++;
@@ -504,15 +557,13 @@
           if (f.box === 0) state.today.newCount++;
           f.box = 1;
           f.dueTurn = T + C.LEARN_TURN_INTERVALS[1];
-          state.streak = 0;
           outcome = 'lapse';
         } else {
           f.correct++;
-          state.streak++;
           f.learnMs = avg(f.learnMs, elapsedMs);
           if (f.box === 0) {
             if (!hintUsed && elapsedMs < C.FAST_MS && !interrupted) {
-              f.box = 3; f.dueAt = now + C.LEARN_TIME_INTERVALS_MS[3]; outcome = 'known';
+              f.box = 3; f.dueAt = checkInAt(now, C.LEARN_DAY_INTERVALS[3]); outcome = 'known';
             } else if (!hintUsed) {
               f.box = 2; f.dueTurn = T + C.LEARN_TURN_INTERVALS[2]; outcome = 'promoted';
               state.today.newCount++;
@@ -523,7 +574,7 @@
           } else if (f.box <= 2) {
             if (!hintUsed) {
               f.box++;
-              if (f.box === 3) f.dueAt = now + C.LEARN_TIME_INTERVALS_MS[3];
+              if (f.box === 3) f.dueAt = checkInAt(now, C.LEARN_DAY_INTERVALS[3]);
               else f.dueTurn = T + C.LEARN_TURN_INTERVALS[f.box];
               outcome = 'promoted';
             } else {
@@ -534,10 +585,10 @@
             f.box = 2; f.dueTurn = T + C.LEARN_TURN_INTERVALS[1]; outcome = 'hinted';
           } else if (now >= f.dueAt) {
             if (f.box === 5) {
-              f.dueAt = now + C.LEARN_TIME_INTERVALS_MS.REPEAT_5;
+              f.dueAt = checkInAt(now, C.LEARN_DAY_INTERVALS.REPEAT_5);
             } else {
               f.box++;
-              f.dueAt = now + C.LEARN_TIME_INTERVALS_MS[f.box];
+              f.dueAt = checkInAt(now, C.LEARN_DAY_INTERVALS[f.box]);
             }
             if (f.box === 4) { outcome = 'mastered'; state.today.learned++; }
             else outcome = 'promoted';
@@ -567,6 +618,15 @@
         }
         return out;
       }
+      // Introduction order for new facts, by hint family in getHint()'s order, so each hint leans
+      // on facts met earlier: ×1, ×2, ×10, ×5, ×9, ×4, ×3, then the 6–8 facts (split at 5),
+      // then ×11 and up (split at 10).
+      const FAMILY_ORDER = [1, 2, 10, 5, 9, 4, 3];
+      function introRank(a, b) {
+        const i = FAMILY_ORDER.findIndex((v) => a === v || b === v);
+        if (i >= 0) return i;
+        return Math.max(a, b) >= 11 ? FAMILY_ORDER.length + 1 : FAMILY_ORDER.length;
+      }
       const sameFact = (c, cur) => !!cur && c.a === cur.a && c.b === cur.b;
       const pick = (c, kind) => ({ a: c.a, b: c.b, kind });
 
@@ -587,8 +647,14 @@
           if (newAllowed) {
             const fresh = list.filter((c) => c.fact.box === 0);
             if (fresh.length) {
-              fresh.sort((x, y) => (x.a + x.b) - (y.a + y.b));
-              return pick(pickRandom(fresh.slice(0, 10), rng), 'new');
+              // Strategy order: only the earliest family that still has new facts; within it, the
+              // turnaround of a fact already started comes next, otherwise one of the 3 smallest products.
+              const rank = Math.min(...fresh.map((c) => introRank(c.a, c.b)));
+              let pool = fresh.filter((c) => introRank(c.a, c.b) === rank);
+              const turned = pool.filter((c) => getFact(state, c.b, c.a).box > 0);
+              if (turned.length) pool = turned;
+              pool.sort((x, y) => x.a * x.b - y.a * y.b);
+              return pick(pickRandom(pool.slice(0, 3), rng), 'new');
             }
           }
           const working = list.filter((c) => (c.fact.box === 1 || c.fact.box === 2) && !isDue(c.fact, state, now));
@@ -647,19 +713,18 @@
         const sorted = pool.slice().sort((x, y) => x.fact.sprintBox - y.fact.sprintBox);
         return pick(pickRandom(sorted.slice(0, 5), rng), 'review');
       }
-      function applySprintAnswer(state, { a, b, result, elapsedMs = 0 }) {
+      function applySprintAnswer(state, { a, b, result, elapsedMs = 0, now }) {
         const k = factKey(a, b);
         const f = { ...getFact(state, a, b) };
+        notePractice(state, now);
         state.sprintTurn++;
         if (result === 'correct') {
           f.sprintBox = Math.min(5, f.sprintBox + 1);
           f.sprintDueTurn = state.sprintTurn + CONFIG.SPRINT_INTERVALS[f.sprintBox];
           f.sprintMs = avg(f.sprintMs, elapsedMs);
-          state.streak++;
         } else {
           f.sprintBox = 1;
           f.sprintDueTurn = state.sprintTurn + 2;
-          state.streak = 0;
         }
         state.facts[k] = f;
         return { result, fact: f };
@@ -765,6 +830,7 @@
       return {
         createEmptyState, migrate, rollToday, getFact, isDue, selectNextFact, applyLearnAnswer,
         sprintUnlocked, selectNextSprintFact, applySprintAnswer, getHint, masteryCounts, localDateKey, factKey,
+        localMidnightPlusDays, currentDayStreak, introRank,
       };
     })();
     /* ENGINE:END */
@@ -913,6 +979,7 @@
       needsNewQuestion: false,
       extraPractice: false,   // "Keep practicing" for this page session
       missCounts: new Map(),  // misses per fact in this page session
+      run: 0,                 // correct answers in a row this page session (success pitch only; never shown)
       forced: null,           // a Sprint fact queued from the Mastery Map, served after Start
       heatmapTier: 'learn',
     };
@@ -1117,11 +1184,12 @@
       cancelPending();
 
       if (state.tier === 'sprint') {
-        const r = Engine.applySprintAnswer(state, { a, b, result: correct ? 'correct' : 'wrong', elapsedMs });
+        const r = Engine.applySprintAnswer(state, { a, b, result: correct ? 'correct' : 'wrong', elapsedMs, now: appNow() });
         saveState();
+        ui.run = correct ? ui.run + 1 : 0;
         if (correct) {
           ui.phase = 'feedback';
-          sfx.playSuccess(state.streak);
+          sfx.playSuccess(ui.run);
           renderPractice();
           toast(`⚡ ${(elapsedMs / 1000).toFixed(1)}s • Box ${r.fact.sprintBox}`, 'text-amber-300');
           announce('Correct');
@@ -1136,9 +1204,10 @@
         a, b, correct, elapsedMs, hintUsed: ui.hintUsed, interrupted: ui.interrupted, now: appNow(),
       });
       saveState();
+      ui.run = correct ? ui.run + 1 : 0;
       if (correct) {
         ui.phase = 'feedback';
-        sfx.playSuccess(state.streak);
+        sfx.playSuccess(ui.run);
         renderPractice();
         toast(TOASTS[r.outcome] || 'Correct! ✓');
         announce('Correct');
@@ -1173,7 +1242,8 @@
     function sprintTimeout() {
       if (ui.phase !== 'answering' || state.tier !== 'sprint') return;
       const { a, b } = ui.current;
-      Engine.applySprintAnswer(state, { a, b, result: 'timeout', elapsedMs: CONFIG.SPRINT_DURATION_MS });
+      Engine.applySprintAnswer(state, { a, b, result: 'timeout', elapsedMs: CONFIG.SPRINT_DURATION_MS, now: appNow() });
+      ui.run = 0;
       saveState();
       reveal(true);
     }
@@ -1271,7 +1341,8 @@
     function resetProgress() {
       cancelPending();
       state.facts = {};
-      state.streak = 0;
+      state.dayStreak = 0;
+      state.lastPracticeDate = '';
       state.learnTurn = 0;
       state.sprintTurn = 0;
       state.today = null;
@@ -1284,6 +1355,7 @@
       ui.forced = null;
       ui.extraPractice = false;
       ui.missCounts.clear();
+      ui.run = 0;
       ui.needsNewQuestion = true;
       syncSettingsUI();
     }
@@ -1300,8 +1372,9 @@
     function renderHeader() {
       const max = getMax();
       const c = Engine.masteryCounts(state, max, appNow());
-      $('streak-display').textContent = state.streak;
-      $('mode-badge').textContent = state.mode === 'easy' ? 'Easy (1–9)' : `Hard (1–${state.customN})`;
+      const days = Engine.currentDayStreak(state, appNow());
+      $('streak-display').textContent = days;
+      $('streak-unit').textContent = days === 1 ? 'day' : 'days';      $('mode-badge').textContent = state.mode === 'easy' ? 'Easy (1–9)' : `Hard (1–${state.customN})`;
 
       const learnBtn = $('tier-learn-btn');
       const sprintBtn = $('tier-sprint-btn');

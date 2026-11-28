@@ -4,6 +4,10 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
+// Pin the time zone so the calendar-day and DST tests mean the same thing on every machine.
+// (America/Toronto: DST starts 2026-03-08 and ends 2026-11-01.)
+process.env.TZ = 'America/Toronto';
+
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 function between(start, end) {
   const i = html.indexOf(start);
@@ -47,6 +51,9 @@ function learn(s, a, b, opts = {}) {
   });
 }
 const box = (s, a, b) => Engine.getFact(s, a, b).box;
+const at = (y, mo, d, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();   // local time, month 1–12
+const midnightAfter = (now, days) => { const d = new Date(now); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime(); };
+const sprint = (s, a, b, result, opts = {}) => Engine.applySprintAnswer(s, { a, b, result, now: T0, ...opts });
 const learnFields = (f) => ({ box: f.box, dueTurn: f.dueTurn, dueAt: f.dueAt, attempts: f.attempts,
                               correct: f.correct, learnMs: f.learnMs });
 
@@ -65,12 +72,12 @@ test('0. engine section is pure (no DOM, storage, clock or randomness)', () => {
   }
 });
 
-test('1. new fact, fast and correct → box 3 due in 20 h, not served again at the same time', () => {
+test('1. new fact, fast and correct → box 3 due at the start of tomorrow, not served again today', () => {
   const s = fresh();
   const r = learn(s, 7, 8, { elapsedMs: 2000 });
   assert.equal(r.outcome, 'known');
   assert.equal(box(s, 7, 8), 3);
-  assert.equal(Engine.getFact(s, 7, 8).dueAt, T0 + 20 * HOUR);
+  assert.equal(Engine.getFact(s, 7, 8).dueAt, midnightAfter(T0, 1));
   assert.equal(s.today.newCount, 0, 'known facts do not use the daily budget');
   assert.equal(Engine.isDue(Engine.getFact(s, 7, 8), s, T0), false);
   for (let seed = 1; seed <= 300; seed++) {
@@ -135,7 +142,7 @@ test('4. a hint never promotes: 0→1, 2 stays 2, 3→2', () => {
     }
   }
   s = fresh(); learn(s, 6, 7, { correct: false }); learn(s, 6, 7, { hintUsed: true });
-  assert.equal(s.streak, 1, 'hinted correct answers still count for the streak');
+  assert.equal(s.dayStreak, 1, 'misses and hints still count as practising today');
 });
 
 test('5. box 3 answered before dueAt → unchanged (early)', () => {
@@ -147,21 +154,21 @@ test('5. box 3 answered before dueAt → unchanged (early)', () => {
   assert.equal(Engine.getFact(s, 7, 8).dueAt, T0 + 10 * HOUR);
 });
 
-test('6. due box 3 → 4 (+3 d, mastered), 4 → 5 (+7 d), 5 → 5 (+21 d)', () => {
+test('6. due box 3 → 4 (day +3, mastered), 4 → 5 (day +7), 5 → 5 (day +21), all at local midnight', () => {
   const s = fresh();
   setFact(s, 7, 8, { box: 3, dueAt: T0 - 1 });
   assert.equal(learn(s, 7, 8).outcome, 'mastered');
   assert.equal(box(s, 7, 8), 4);
-  assert.equal(Engine.getFact(s, 7, 8).dueAt, T0 + 3 * DAY);
+  assert.equal(Engine.getFact(s, 7, 8).dueAt, at(2026, 12, 1));
   assert.equal(s.today.learned, 1);
   setFact(s, 7, 8, { box: 4, dueAt: T0 });
   assert.equal(learn(s, 7, 8).outcome, 'promoted');
   assert.equal(box(s, 7, 8), 5);
-  assert.equal(Engine.getFact(s, 7, 8).dueAt, T0 + 7 * DAY);
+  assert.equal(Engine.getFact(s, 7, 8).dueAt, at(2026, 12, 5));
   setFact(s, 7, 8, { box: 5, dueAt: T0 });
   assert.equal(learn(s, 7, 8).outcome, 'promoted');
   assert.equal(box(s, 7, 8), 5);
-  assert.equal(Engine.getFact(s, 7, 8).dueAt, T0 + 21 * DAY);
+  assert.equal(Engine.getFact(s, 7, 8).dueAt, at(2026, 12, 19));
   assert.equal(s.today.learned, 1);
 });
 
@@ -183,10 +190,11 @@ test('8. daily budget of 8 not-yet-known new facts; known facts are free; resets
   const slow = [[2, 3], [2, 4], [2, 5], [2, 6], [2, 7], [2, 8], [2, 9], [3, 2]];
   for (const [a, b] of slow) learn(s, a, b, { elapsedMs: 8000 });
   assert.equal(s.today.newCount, 8);
-  for (const [a, b] of [[4, 4], [4, 5], [4, 6], [4, 7], [4, 8]]) learn(s, a, b, { elapsedMs: 1000 });
+  const known = [[4, 4], [4, 5], [4, 6], [4, 7], [4, 8]];
+  for (const [a, b] of known) learn(s, a, b, { elapsedMs: 1000 });
   assert.equal(s.today.newCount, 8, 'placement-known facts do not count');
   // Empty the working set (pretend they progressed) so only the budget is in the way.
-  for (const [a, b] of slow) setFact(s, a, b, { box: 3, dueAt: T0 + 5 * DAY });
+  for (const [a, b] of [...slow, ...known]) setFact(s, a, b, { box: 3, dueAt: T0 + 5 * DAY });
   for (let seed = 1; seed <= 300; seed++) {
     const r = Engine.selectNextFact(s, { now: T0, rng: mulberry32(seed), max: 9 });
     assert.notEqual(r.kind, 'new');
@@ -251,28 +259,27 @@ test('11. Sprint unlock at 6 mastered facts; misses and timeouts → sprint box 
   assert.ok(Engine.getFact(s, pickd.a, pickd.b).box >= 4, 'only unlocked facts are sprinted');
 
   const before = learnFields(Engine.getFact(s, 7, 8));
-  const streakBefore = s.streak;
-  let r = Engine.applySprintAnswer(s, { a: 7, b: 8, result: 'correct', elapsedMs: 1400 });
+  let r = sprint(s, 7, 8, 'correct', { elapsedMs: 1400 });
   assert.equal(r.fact.sprintBox, 1);
   assert.equal(r.fact.sprintDueTurn, s.sprintTurn + CONFIG.SPRINT_INTERVALS[1]);
   assert.equal(r.fact.sprintMs, 1400);
-  assert.equal(s.streak, streakBefore + 1);
-  Engine.applySprintAnswer(s, { a: 7, b: 8, result: 'correct', elapsedMs: 1000 });
+  assert.equal(s.dayStreak, 1, 'a Sprint answer counts as practising today');
+  sprint(s, 7, 8, 'correct', { elapsedMs: 1000 });
   assert.equal(Engine.getFact(s, 7, 8).sprintBox, 2);
   assert.equal(Engine.getFact(s, 7, 8).sprintMs, 1200);
-  r = Engine.applySprintAnswer(s, { a: 7, b: 8, result: 'wrong', elapsedMs: 2000 });
+  r = sprint(s, 7, 8, 'wrong', { elapsedMs: 2000 });
   assert.equal(r.fact.sprintBox, 1);
   assert.equal(r.fact.sprintDueTurn, s.sprintTurn + 2);
-  assert.equal(s.streak, 0);
-  Engine.applySprintAnswer(s, { a: 7, b: 8, result: 'correct', elapsedMs: 1000 });
-  Engine.applySprintAnswer(s, { a: 7, b: 8, result: 'timeout' });
+  assert.equal(s.dayStreak, 1, 'a Sprint miss does not lower the streak');
+  sprint(s, 7, 8, 'correct', { elapsedMs: 1000 });
+  sprint(s, 7, 8, 'timeout');
   assert.equal(Engine.getFact(s, 7, 8).sprintBox, 1);
   assert.equal(s.sprintTurn, 5);
   assert.deepEqual(learnFields(Engine.getFact(s, 7, 8)), before);
   assert.equal(s.learnTurn, 0);
   // No commutative boost in Sprint.
   setFact(s, 8, 7, { box: 4, dueAt: T0 + DAY });
-  Engine.applySprintAnswer(s, { a: 7, b: 8, result: 'correct', elapsedMs: 900 });
+  sprint(s, 7, 8, 'correct', { elapsedMs: 900 });
   assert.equal(Engine.getFact(s, 8, 7).sprintBox, 0);
 });
 
@@ -326,12 +333,14 @@ test('12. selection never repeats `current` when another candidate exists', () =
 });
 
 function assertValidState(s) {
-  assert.equal(s.schemaVersion, 3);
+  assert.equal(s.schemaVersion, CONFIG.SCHEMA_VERSION);
+  assert.equal(s.streak, undefined, 'the old correct-answers streak is gone');
+  assert.ok(s.lastPracticeDate === '' || /^\d{4}-\d{2}-\d{2}$/.test(s.lastPracticeDate));
   assert.ok(['learn', 'sprint'].includes(s.tier));
   assert.ok(['easy', 'hard'].includes(s.mode));
   assert.ok(Number.isInteger(s.customN) && s.customN >= 10 && s.customN <= 25);
   assert.equal(typeof s.soundOn, 'boolean');
-  for (const k of ['streak', 'learnTurn', 'sprintTurn']) assert.ok(Number.isFinite(s[k]), k);
+  for (const k of ['dayStreak', 'learnTurn', 'sprintTurn']) assert.ok(Number.isFinite(s[k]), k);
   assert.match(s.today.date, /^\d{4}-\d{2}-\d{2}$/);
   for (const k of ['newCount', 'answered', 'learned']) assert.ok(Number.isFinite(s.today[k]), k);
   assert.equal(typeof s.facts, 'object');
@@ -358,7 +367,7 @@ test('13. migrate: v2 upgrade, garbage, bad keys, v3 round trip', () => {
   const s = Engine.migrate(JSON.parse(JSON.stringify(v2)), now);
   assertValidState(s);
   assert.equal(s.tier, 'sprint'); assert.equal(s.mode, 'hard'); assert.equal(s.customN, 15);
-  assert.equal(s.streak, 3); assert.equal(s.learnTurn, 40); assert.equal(s.sprintTurn, 12);
+  assert.equal(s.dayStreak, 0); assert.equal(s.learnTurn, 40); assert.equal(s.sprintTurn, 12);
   for (const [k, f] of Object.entries(v2.facts)) {
     const m = s.facts[k] || Engine.getFact(s, ...k.split('x').map(Number));
     assert.equal(m.box, f.box, `${k} box`);
@@ -397,7 +406,8 @@ test('13. migrate: v2 upgrade, garbage, bad keys, v3 round trip', () => {
   v3.mode = 'hard'; v3.customN = 20; v3.soundOn = false; v3.tier = 'sprint';
   learn(v3, 7, 8); learn(v3, 3, 4, { correct: false }); learn(v3, 12, 13, { elapsedMs: 9000 });
   setFact(v3, 9, 9, { box: 4, dueAt: T0 + 3 * DAY, sprintBox: 2, sprintDueTurn: 7, sprintMs: 1300 });
-  Engine.applySprintAnswer(v3, { a: 9, b: 9, result: 'correct', elapsedMs: 1100 });
+  sprint(v3, 9, 9, 'correct', { elapsedMs: 1100 });
+  assert.equal(v3.dayStreak, 1);
   const json = JSON.parse(JSON.stringify(v3));
   assert.deepEqual(plain(Engine.migrate(json, T0 + 5 * DAY)), json);
 });
@@ -513,6 +523,170 @@ test('15. selection stays inside 1..max, including after Hard (15) → Easy', ()
   const c = Engine.masteryCounts(s, 9, T0);
   assert.equal(c.total, 81);
   assert.ok(c.mastered <= 81 && c.workingSet <= 81);
+});
+
+test('16. check-ins go by calendar day, with a minimum gap after the answer', () => {
+  // The review's case: everything answered fast at 7pm, back at 8am the next day.
+  let s = fresh(at(2026, 11, 28, 19));
+  for (let a = 1; a <= 9; a++) for (let b = 1; b <= 9; b++) learn(s, a, b, { now: at(2026, 11, 28, 19), elapsedMs: 1500 });
+  assert.equal(Engine.getFact(s, 7, 8).dueAt, at(2026, 11, 29, 1), '7pm + the 6 h gap: 1am, well before breakfast');
+  const morning = Engine.selectNextFact(s, { now: at(2026, 11, 29, 8), rng: mulberry32(1), max: 9 });
+  assert.equal(morning.kind, 'due', '8am the next day finds the box-3 facts due');
+  assert.equal(learn(s, morning.a, morning.b, { now: at(2026, 11, 29, 8) }).outcome, 'mastered');
+
+  // 11:50pm → 12:05am is not a new day's check-in; the gap (6 h) holds it back.
+  s = fresh(at(2026, 11, 28, 23, 50));
+  learn(s, 6, 7, { now: at(2026, 11, 28, 23, 50) });
+  const f = Engine.getFact(s, 6, 7);
+  assert.equal(f.dueAt, at(2026, 11, 28, 23, 50) + CONFIG.MIN_CHECK_GAP_MS);
+  assert.equal(Engine.isDue(f, s, at(2026, 11, 29, 0, 5)), false);
+  assert.equal(learn(s, 6, 7, { now: at(2026, 11, 29, 0, 5) }).outcome, 'early', 'early answers change nothing');
+  assert.equal(Engine.getFact(s, 6, 7).dueAt, f.dueAt);
+  assert.equal(Engine.isDue(f, s, at(2026, 11, 29, 7)), true, 'due by breakfast');
+  // A late answer on box 4/5 still lands on day D+N's midnight (the gap is far smaller than N days).
+  setFact(s, 6, 7, { box: 3, dueAt: at(2026, 11, 29, 23) });
+  learn(s, 6, 7, { now: at(2026, 11, 29, 23, 50) });
+  assert.equal(Engine.getFact(s, 6, 7).dueAt, at(2026, 12, 2));
+  assert.equal(Engine.isDue(Engine.getFact(s, 6, 7), s, at(2026, 12, 1, 23, 59)), false);
+
+  // DST: due times stay on local midnight across 23 h and 25 h days.
+  assert.notEqual(new Date(at(2026, 3, 7, 12)).getTimezoneOffset(), new Date(at(2026, 3, 9, 12)).getTimezoneOffset(),
+    'test zone should have a DST change on 2026-03-08');
+  s = fresh(at(2026, 3, 7, 17));
+  learn(s, 3, 4, { now: at(2026, 3, 7, 17) });
+  assert.equal(Engine.getFact(s, 3, 4).dueAt, at(2026, 3, 8));
+  setFact(s, 3, 4, { box: 3, dueAt: at(2026, 3, 7) });
+  learn(s, 3, 4, { now: at(2026, 3, 7, 22) });
+  const spring = Engine.getFact(s, 3, 4).dueAt;
+  assert.equal(spring, at(2026, 3, 10));
+  assert.notEqual(spring, at(2026, 3, 7) + 3 * DAY, 'not midnight + 72 h (that is 1am after spring forward)');
+  assert.equal(new Date(spring).getHours(), 0);
+  s = fresh(at(2026, 10, 31, 19));
+  setFact(s, 3, 4, { box: 3, dueAt: at(2026, 10, 31) });
+  learn(s, 3, 4, { now: at(2026, 10, 31, 19) });
+  const fall = Engine.getFact(s, 3, 4).dueAt;
+  assert.equal(fall, at(2026, 11, 3));
+  assert.equal(new Date(fall).getHours(), 0);
+  assert.equal(Engine.localDateKey(fall), '2026-11-03');
+  // Late answer on the fall-back night: the gap is real elapsed time.
+  learn(s, 8, 8, { now: at(2026, 10, 31, 23, 30) });
+  assert.equal(Engine.getFact(s, 8, 8).dueAt, at(2026, 10, 31, 23, 30) + 6 * HOUR);
+  assert.equal(Engine.isDue(Engine.getFact(s, 8, 8), s, at(2026, 11, 1, 8)), true);
+  assert.equal(Engine.localMidnightPlusDays(at(2026, 3, 8, 12), 1) - at(2026, 3, 8), 23 * HOUR);
+  assert.equal(Engine.localMidnightPlusDays(at(2026, 11, 1, 12), 1) - at(2026, 11, 1), 25 * HOUR);
+});
+
+test('17. days-practised streak: up once per new day, one skipped day forgiven, misses never lower it', () => {
+  const day = (d, h = 17) => at(2026, 11, d, h);
+  const s = fresh(day(1));
+  assert.equal(Engine.currentDayStreak(s, day(1)), 0);
+  learn(s, 2, 3, { now: day(1) });
+  assert.equal(s.dayStreak, 1); assert.equal(s.lastPracticeDate, '2026-11-01');
+  for (let i = 0; i < 10; i++) learn(s, 7, 8, { now: day(1, 18), correct: false });
+  assert.equal(s.dayStreak, 1, 'more answers the same day, wrong ones included, change nothing');
+  learn(s, 7, 8, { now: day(2), correct: false });
+  assert.equal(s.dayStreak, 2, 'a wrong answer on a new day still counts as practising');
+  // Skip day 3: the streak survives.
+  assert.equal(Engine.currentDayStreak(s, day(4)), 2);
+  sprint(s, 7, 8, 'wrong', { now: day(4) });
+  assert.equal(s.dayStreak, 3);
+  // Skip days 5 and 6: it resets.
+  assert.equal(Engine.currentDayStreak(s, day(6)), 3);
+  assert.equal(Engine.currentDayStreak(s, day(7)), 0);
+  learn(s, 2, 3, { now: day(7) });
+  assert.equal(s.dayStreak, 1);
+  // Just before and after midnight are different days; DST nights are fine.
+  learn(s, 2, 3, { now: at(2026, 11, 7, 23, 59) });
+  learn(s, 2, 3, { now: at(2026, 11, 8, 0, 1) });
+  assert.equal(s.dayStreak, 2);
+  const d = fresh(at(2026, 3, 7, 23));
+  learn(d, 2, 3, { now: at(2026, 3, 7, 23) });
+  learn(d, 2, 3, { now: at(2026, 3, 8, 23) });
+  assert.equal(d.dayStreak, 2);
+  // Clock moved backwards (e.g. ?debugDays removed): left alone.
+  learn(s, 2, 3, { now: at(2026, 11, 2) });
+  assert.equal(s.dayStreak, 2); assert.equal(s.lastPracticeDate, '2026-11-08');
+
+  // Migration from v3: the old correct-answers streak is dropped; practising today means 1 day.
+  const today = Engine.localDateKey(T0);
+  let m = Engine.migrate({ schemaVersion: 3, streak: 12, today: { date: today, newCount: 1, answered: 5, learned: 0 } }, T0);
+  assert.equal(m.dayStreak, 1); assert.equal(m.lastPracticeDate, today); assert.equal(m.streak, undefined);
+  m = Engine.migrate({ schemaVersion: 3, streak: 12, today: { date: '2026-11-20', newCount: 1, answered: 5, learned: 0 } }, T0);
+  assert.equal(m.dayStreak, 0); assert.equal(m.lastPracticeDate, '');
+  m = Engine.migrate({ schemaVersion: 3, streak: 12, today: { date: today, newCount: 0, answered: 0, learned: 0 } }, T0);
+  assert.equal(m.dayStreak, 0);
+  m = Engine.migrate({ schemaVersion: 4, dayStreak: 9, lastPracticeDate: 'yesterday' }, T0);
+  assert.equal(m.dayStreak, 0); assert.equal(m.lastPracticeDate, '');
+  m = Engine.migrate({ schemaVersion: 4, dayStreak: 9, lastPracticeDate: '2026-11-27' }, T0);
+  assert.equal(m.dayStreak, 9); assert.equal(Engine.currentDayStreak(m, T0), 9);
+});
+
+// Plays a learner through `max`×`max` until every fact has been introduced; returns the order.
+function introductionOrder(max, seed) {
+  const rng = mulberry32(seed);
+  const s = fresh();
+  const order = [];
+  let current = null;
+  for (let dayNo = 0; dayNo < 400 && order.length < max * max; dayNo++) {
+    const start = at(2026, 1, 1 + dayNo, 17);
+    for (let q = 0; q < 80; q++) {
+      const now = start + q * 20_000;
+      const r = Engine.selectNextFact(s, { now, rng, max, current });
+      if (r.done) break;
+      if (r.kind === 'new') order.push(key(r.a, r.b));
+      const roll = rng();
+      learn(s, r.a, r.b, { now, correct: roll > 0.2, elapsedMs: roll > 0.6 ? 1500 : 7000 });
+      current = { a: r.a, b: r.b };
+    }
+  }
+  return order;
+}
+
+test('18. new facts come in strategy order: hints only lean on facts met earlier', () => {
+  const empty = fresh();
+  for (const [max, seed] of [[9, 1], [9, 2], [9, 3], [12, 4], [25, 5]]) {
+    const order = introductionOrder(max, seed);
+    const pos = new Map(order.map((k, i) => [k, i]));
+    assert.equal(pos.size, max * max, `max ${max}: every fact up to ${max}×${max} is introduced`);
+    assert.equal(order.length, pos.size, 'no fact is introduced twice');
+    // Families never interleave.
+    for (let i = 1; i < order.length; i++) {
+      const [a0, b0] = order[i - 1].split('x').map(Number), [a1, b1] = order[i].split('x').map(Number);
+      assert.ok(Engine.introRank(a0, b0) <= Engine.introRank(a1, b1), `max ${max}: ${order[i - 1]} before ${order[i]}`);
+    }
+    // Split hints: both parts (either way round) were introduced first.
+    let split5 = 0;
+    for (let a = 1; a <= max; a++) {
+      for (let b = 1; b <= max; b++) {
+        const h = Engine.getHint(empty, a, b);
+        if (h.strategy !== 'split5' && h.strategy !== 'split10') continue;
+        if (h.strategy === 'split5') split5++;
+        const [, f, part, , g] = h.text.match(/^Split (\d+) into (\d+) \+ (\d+): \d+ × (\d+)/).map(Number);
+        const r = f - part;
+        for (const k of [key(part, g), key(g, part), key(r, g), key(g, r)]) {
+          if (k === key(a, b) || k === key(b, a)) continue;
+          if (part === 10 && (r > max || g > max)) continue;
+          assert.ok(pos.get(k) < pos.get(key(a, b)), `max ${max}: ${a}×${b} (${h.strategy}) introduced before ${k}`);
+        }
+      }
+    }
+    assert.ok(split5 >= 9, 'the 6–8 facts were checked');
+    // A turnaround follows soon after its partner.
+    for (let a = 1; a <= max; a++) {
+      for (let b = a + 1; b <= max; b++) {
+        assert.ok(Math.abs(pos.get(key(a, b)) - pos.get(key(b, a))) <= 2, `max ${max}: ${a}×${b} and ${b}×${a} far apart`);
+      }
+    }
+    // Hard mode reaches N, with the ×11+ facts last.
+    if (max > 10) {
+      const [la, lb] = order[order.length - 1].split('x').map(Number);
+      assert.ok(Math.max(la, lb) >= 11 && ![1, 2, 3, 4, 5, 9, 10].includes(la) && ![1, 2, 3, 4, 5, 9, 10].includes(lb));
+    }
+  }
+  // Easy mode starts with the ones, then the twos.
+  const easy = introductionOrder(9, 7);
+  assert.ok(easy.slice(0, 17).every((k) => k.split('x').includes('1')), `starts ${easy.slice(0, 17)}`);
+  assert.ok(easy.slice(17, 30).every((k) => k.split('x').includes('2')));
 });
 
 // ---------- run ----------
