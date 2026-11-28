@@ -2185,6 +2185,8 @@
         return Math.max(a, b) >= 11 ? FAMILY_ORDER.length + 1 : FAMILY_ORDER.length;
       }
       const sameFact = (c, cur) => !!cur && c.a === cur.a && c.b === cur.b;
+      // The turnaround (b × a) of `cur`, or null when there is none (no `cur`, or a × a).
+      const turnaroundOf = (cur) => (cur && cur.a !== cur.b ? { a: cur.b, b: cur.a } : null);
       const pick = (c, kind) => ({ a: c.a, b: c.b, kind });
 
       // Returns { a, b, kind }, or { done: true, reason } where reason is 'target' (today's goal of
@@ -2197,27 +2199,33 @@
         const all = allInRange(state, max);
         const workingSetSize = all.filter((c) => c.fact.box === 1 || c.fact.box === 2).length;
         const newAllowed = workingSetSize < C.MAX_WORKING_SET && state.today.newCount < C.NEW_PER_DAY;
+        // Strategy order: new facts come only from the earliest family that still has new facts in
+        // range (-1: no new facts today). Worked out over every fact, so leaving `current` and its
+        // turnaround out below never lets a later family jump ahead.
+        const freshAll = newAllowed ? all.filter((c) => c.fact.box === 0) : [];
+        const newRank = freshAll.length ? Math.min(...freshAll.map((c) => introRank(c.a, c.b))) : -1;
+        const partnerBox = (c) => getFact(state, c.b, c.a).box;
+        // A new fact is held while its turnaround is still being learned (box 1–2): answered straight
+        // after it, the turnaround is an echo, and a fast echo would score as known (box 3).
+        const held = (c) => partnerBox(c) === 1 || partnerBox(c) === 2;
 
-        // Steps 1–3 over a candidate list.
-        const main = (list) => {
+        // Steps 1–3 over a candidate list. `hold`: skip held new facts.
+        const main = (list, hold) => {
           const due = list.filter((c) => c.fact.box >= 1 && isDue(c.fact, state, now));
           if (due.length) {
             // Re-checks (a wrong Sprint answer) first, then the lowest boxes.
             due.sort((x, y) => (y.fact.recheck ? 1 : 0) - (x.fact.recheck ? 1 : 0) || x.fact.box - y.fact.box);
             return pick(pickRandom(due.slice(0, 5), rng), 'due');
           }
-          if (newAllowed) {
-            const fresh = list.filter((c) => c.fact.box === 0);
-            if (fresh.length) {
-              // Strategy order: only the earliest family that still has new facts; within it, the
-              // turnaround of a fact already started comes next, otherwise one of the 3 smallest products.
-              const rank = Math.min(...fresh.map((c) => introRank(c.a, c.b)));
-              let pool = fresh.filter((c) => introRank(c.a, c.b) === rank);
-              const turned = pool.filter((c) => getFact(state, c.b, c.a).box > 0);
-              if (turned.length) pool = turned;
-              pool.sort((x, y) => x.a * x.b - y.a * y.b);
-              return pick(pickRandom(pool.slice(0, 3), rng), 'new');
-            }
+          let pool = list.filter((c) => c.fact.box === 0 && introRank(c.a, c.b) === newRank && !(hold && held(c)));
+          if (pool.length) {
+            // Within the family, a turnaround whose partner has settled (box 3+) comes next,
+            // otherwise one of the 3 smallest products. If the family has only held facts left,
+            // nothing new: practise the working set instead.
+            const turned = pool.filter((c) => partnerBox(c) > 0);
+            if (turned.length) pool = turned;
+            pool.sort((x, y) => x.a * x.b - y.a * y.b);
+            return pick(pickRandom(pool.slice(0, 3), rng), 'new');
           }
           const working = list.filter((c) => (c.fact.box === 1 || c.fact.box === 2) && !isDue(c.fact, state, now));
           if (working.length) {
@@ -2234,21 +2242,28 @@
           return pick(pickRandom(early.slice(0, 6), rng), 'extra');
         };
 
-        const others = all.filter((c) => !sameFact(c, current));
-        const first = main(others);
+        // First pass: neither `current` nor its turnaround (a turnaround straight after its partner
+        // is an echo, not recall).
+        const turn = turnaroundOf(current);
+        const others = all.filter((c) => !sameFact(c, current) && !sameFact(c, turn));
+        const first = main(others, true);
         if (first) return first;
         if (extraPractice) {
           const x = extra(others);
           if (x) return x;
         }
+        // Nothing else can be asked. A held new fact other than the turnaround never gets here: its
+        // partner is in box 1–2 and among `others`, so the first pass asks that. What is left, in order:
+        // a box 3–5 spacer, then the turnaround (a held one too, so a small working set can't stall),
+        // then a back-to-back repeat.
+        const tw = all.find((c) => sameFact(c, turn));
         const cur = all.find((c) => sameFact(c, current));
-        if (cur) {
-          const again = main([cur]);
-          if (again) return extra(others) || again;   // prefer a spacer over a back-to-back repeat
-          if (extraPractice) {
-            const x = extra([cur]);
-            if (x) return x;
-          }
+        const twAgain = tw ? main([tw], false) : null;
+        const curAgain = cur ? main([cur], false) : null;
+        if (twAgain || curAgain) return extra(others) || twAgain || (tw && extra([tw])) || curAgain;
+        if (extraPractice) {
+          const x = (tw && extra([tw])) || (cur && extra([cur]));
+          if (x) return x;
         }
         return { done: true, reason: 'empty' };
       }
@@ -2271,7 +2286,10 @@
       function selectNextSprintFact(state, { rng, max, current = null }) {
         const unlocked = unlockedFacts(state, max);
         if (!unlocked.length) return null;
-        let pool = unlocked.filter((c) => !sameFact(c, current));
+        // Not `current`, and not its turnaround either (a free fast answer straight after its partner).
+        const turn = turnaroundOf(current);
+        let pool = unlocked.filter((c) => !sameFact(c, current) && !sameFact(c, turn));
+        if (!pool.length) pool = unlocked.filter((c) => !sameFact(c, current));
         if (!pool.length) pool = unlocked;
         const due = pool.filter((c) => c.fact.sprintBox >= 1 && state.sprintTurn >= c.fact.sprintDueTurn);
         if (due.length) {

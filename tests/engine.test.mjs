@@ -629,8 +629,24 @@ test('17. days-practised streak: up once per new day, one skipped day forgiven, 
   assert.equal(m.dayStreak, 9); assert.equal(Engine.currentDayStreak(m, T0), 9);
 });
 
+// Independent check: could selectNextFact have asked anything other than `cur` and its turnaround?
+// Any other fact in boxes 1–5 can be asked (due, working, or a box 3–5 spacer when the only other
+// choice is back-to-back); so can a new fact in the earliest new family whose turnaround isn't in box 1–2.
+function hasAlternative(s, cur, max) {
+  const lo = Math.min(s.minN, max), inRange = [];
+  for (let a = lo; a <= max; a++) for (let b = lo; b <= max; b++) inRange.push([a, b]);
+  const rest = inRange.filter(([a, b]) => !(a === cur.a && b === cur.b) && !(a === cur.b && b === cur.a));
+  if (rest.some(([a, b]) => box(s, a, b) >= 1)) return true;
+  const working = inRange.filter(([a, b]) => box(s, a, b) === 1 || box(s, a, b) === 2).length;
+  if (working >= CONFIG.MAX_WORKING_SET || s.today.newCount >= CONFIG.NEW_PER_DAY) return false;
+  const freshAll = inRange.filter(([a, b]) => box(s, a, b) === 0);
+  const rank = Math.min(...freshAll.map(([a, b]) => Engine.introRank(a, b)));
+  return rest.some(([a, b]) => box(s, a, b) === 0 && Engine.introRank(a, b) === rank && ![1, 2].includes(box(s, b, a)));
+}
+
 // Plays a learner through `max`×`max` until every fact has been introduced; returns the order.
-function introductionOrder(max, seed) {
+// `onPick(s, r, current)` sees each question before it is answered.
+function introductionOrder(max, seed, onPick = () => {}) {
   const rng = mulberry32(seed);
   const s = fresh();
   const order = [];
@@ -641,6 +657,7 @@ function introductionOrder(max, seed) {
       const now = start + q * 20_000;
       const r = Engine.selectNextFact(s, { now, rng, max, current });
       if (r.done) break;
+      onPick(s, r, current);
       if (r.kind === 'new') order.push(key(r.a, r.b));
       const roll = rng();
       learn(s, r.a, r.b, { now, correct: roll > 0.2, elapsedMs: roll > 0.6 ? 1500 : 7000 });
@@ -653,7 +670,20 @@ function introductionOrder(max, seed) {
 test('18. new facts come in strategy order: hints only lean on facts met earlier', () => {
   const empty = fresh();
   for (const [max, seed] of [[9, 1], [9, 2], [9, 3], [12, 4], [12, 5]]) {
-    const order = introductionOrder(max, seed);
+    let questions = 0;
+    const order = introductionOrder(max, seed, (s, r, current) => {
+      questions++;
+      // Never a fact straight after its turnaround, unless nothing else could be asked.
+      if (current && r.a === current.b && r.b === current.a && r.a !== r.b) {
+        assert.ok(!hasAlternative(s, current, max), `max ${max}: ${current.a}×${current.b} then ${r.a}×${r.b}`);
+      }
+      // Never a new fact while its turnaround is in box 1–2, unless nothing else could be asked.
+      if (r.kind === 'new' && [1, 2].includes(box(s, r.b, r.a))) {
+        assert.ok(current && current.a === r.b && current.b === r.a && !hasAlternative(s, current, max),
+          `max ${max}: ${r.a}×${r.b} introduced while ${r.b}×${r.a} is in box ${box(s, r.b, r.a)}`);
+      }
+    });
+    assert.ok(questions > order.length, 'the play-through answered questions');
     const pos = new Map(order.map((k, i) => [k, i]));
     assert.equal(pos.size, max * max, `max ${max}: every fact up to ${max}×${max} is introduced`);
     assert.equal(order.length, pos.size, 'no fact is introduced twice');
@@ -679,12 +709,6 @@ test('18. new facts come in strategy order: hints only lean on facts met earlier
       }
     }
     assert.ok(split5 >= 9, 'the 6–8 facts were checked');
-    // A turnaround follows soon after its partner.
-    for (let a = 1; a <= max; a++) {
-      for (let b = a + 1; b <= max; b++) {
-        assert.ok(Math.abs(pos.get(key(a, b)) - pos.get(key(b, a))) <= 2, `max ${max}: ${a}×${b} and ${b}×${a} far apart`);
-      }
-    }
     // Hard mode reaches N, with the ×11+ facts last.
     if (max > 10) {
       const [la, lb] = order[order.length - 1].split('x').map(Number);
@@ -1053,6 +1077,128 @@ test('27. Start at (minN): facts below it are never picked or counted, and their
   }
   // The ×1 progress is still in the save.
   assert.equal(box(t, 1, 3), 4);
+});
+
+test('28. Learn never asks the turnaround of `current` next when something else can be asked', () => {
+  const cur = { a: 3, b: 4 };
+  const never34or43 = (s, opts, label) => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const r = Engine.selectNextFact(s, { now: T0, rng: mulberry32(seed), max: 9, current: cur, ...opts });
+      assert.ok(!r.done, `${label}: done`);
+      assert.ok(!(r.a === 4 && r.b === 3), `${label}: 4×3 straight after 3×4 (seed ${seed})`);
+      assert.ok(!(r.a === 3 && r.b === 4), `${label}: 3×4 repeated (seed ${seed})`);
+    }
+  };
+  const budgetUsed = (s) => { Engine.rollToday(s, T0); s.today.newCount = CONFIG.NEW_PER_DAY; return s; };
+  // a) due: the turnaround is due, and so is one other fact.
+  let s = budgetUsed(fresh());
+  setFact(s, 3, 4, { box: 1, dueTurn: 0 }); setFact(s, 4, 3, { box: 1, dueTurn: 0 }); setFact(s, 7, 8, { box: 2, dueTurn: 0 });
+  never34or43(s, {}, 'due');
+  // b) new: 3×4 just became known (box 3), so 4×3 would be the preferred new fact; one other new fact.
+  s = fresh();
+  for (let a = 1; a <= 9; a++) for (let b = 1; b <= 9; b++) setFact(s, a, b, { box: 3, dueAt: T0 + DAY });
+  setFact(s, 4, 3, { box: 0 }); setFact(s, 4, 4, { box: 0 });
+  for (let seed = 1; seed <= 200; seed++) {
+    const r = Engine.selectNextFact(s, { now: T0, rng: mulberry32(seed), max: 9, current: cur });
+    assert.deepEqual([r.a, r.b, r.kind], [4, 4, 'new']);
+  }
+  // …and after one other question, 4×3 comes next.
+  const r = Engine.selectNextFact(s, { now: T0, rng: mulberry32(1), max: 9, current: { a: 4, b: 4 } });
+  assert.deepEqual([r.a, r.b, r.kind], [4, 3, 'new']);
+  // c) working: nothing due, the turnaround and one other fact are in the working set.
+  s = budgetUsed(fresh()); s.learnTurn = 1;
+  setFact(s, 3, 4, { box: 2, dueTurn: 7 }); setFact(s, 4, 3, { box: 1, dueTurn: 3 }); setFact(s, 7, 8, { box: 2, dueTurn: 9 });
+  never34or43(s, {}, 'working');
+  // d) extra practice: everything is in box 3, not due.
+  s = budgetUsed(fresh());
+  for (const [a, b] of [[3, 4], [4, 3], [7, 8], [8, 7]]) setFact(s, a, b, { box: 3, dueAt: T0 + DAY });
+  never34or43(s, { extraPractice: true }, 'extra');
+  // e) fuzz: random states where some other fact is in boxes 1–2.
+  const rng = mulberry32(99);
+  for (let i = 0; i < 300; i++) {
+    s = fresh();
+    s.learnTurn = Math.floor(rng() * 20);
+    if (rng() < 0.5) budgetUsed(s);
+    for (let k = 0; k < 15; k++) {
+      const a = 1 + Math.floor(rng() * 9), b = 1 + Math.floor(rng() * 9);
+      setFact(s, a, b, { box: Math.floor(rng() * 6), dueTurn: Math.floor(rng() * 30), dueAt: T0 + (rng() - 0.5) * 2 * DAY });
+    }
+    setFact(s, 3, 4, { box: 1 + Math.floor(rng() * 5), dueTurn: 2, dueAt: T0 + DAY });
+    setFact(s, 2, 5, { box: 1 + Math.floor(rng() * 2), dueTurn: Math.floor(rng() * 30) });
+    const q = Engine.selectNextFact(s, { now: T0, rng: mulberry32(i), max: 9, current: cur, extraPractice: rng() < 0.5 });
+    assert.ok(!q.done && !(q.a === 4 && q.b === 3) && !(q.a === 3 && q.b === 4), `fuzz case ${i}: ${q.a}×${q.b}`);
+  }
+  // f) when nothing else can be asked: a box 3–5 spacer, then the turnaround, then the repeat.
+  s = budgetUsed(fresh());   // max 2: 1×1 and 2×2 are new, but no new facts today
+  setFact(s, 1, 2, { box: 1, dueTurn: 0 }); setFact(s, 2, 1, { box: 1, dueTurn: 0 });
+  const next = (t) => Engine.selectNextFact(t, { now: T0, rng: mulberry32(1), max: 2, current: { a: 1, b: 2 } });
+  assert.deepEqual([next(s).a, next(s).b, next(s).kind], [2, 1, 'due'], 'turnaround before a repeat');
+  setFact(s, 1, 1, { box: 3, dueAt: T0 + DAY });
+  assert.deepEqual([next(s).a, next(s).b, next(s).kind], [1, 1, 'extra'], 'spacer before the turnaround');
+  setFact(s, 1, 1, { box: 0 }); setFact(s, 2, 1, { box: 4, dueAt: T0 + DAY });
+  assert.deepEqual([next(s).a, next(s).b, next(s).kind], [2, 1, 'extra'], 'early turnaround before a repeat');
+  setFact(s, 2, 1, { box: 0 });
+  assert.deepEqual([next(s).a, next(s).b, next(s).kind], [1, 2, 'due'], 'repeat when it is the only choice');
+});
+
+test('29. a new fact waits while its turnaround is in box 1–2, and comes next once it reaches box 3', () => {
+  for (const partnerBox of [1, 2, 3]) {
+    const s = fresh(); s.learnTurn = 1;
+    setFact(s, 1, 4, { box: partnerBox, dueTurn: 50, dueAt: T0 + DAY });   // not due
+    const seen = new Set();
+    for (let seed = 1; seed <= 200; seed++) {
+      const r = Engine.selectNextFact(s, { now: T0, rng: mulberry32(seed), max: 9 });
+      assert.equal(r.kind, 'new');
+      seen.add(key(r.a, r.b));
+    }
+    if (partnerBox < 3) assert.ok(!seen.has('4x1'), `4×1 introduced while 1×4 is in box ${partnerBox}`);
+    else assert.deepEqual([...seen], ['4x1'], 'the settled turnaround is the next new fact');
+  }
+  // The family gate holds: only held ×1 facts are left, so practise the working set, not the ×2s.
+  const s = fresh(); s.learnTurn = 1;
+  for (let b = 1; b <= 9; b++) for (const [x, y] of [[1, b], [b, 1]]) setFact(s, x, y, { box: 3, dueAt: T0 + DAY });
+  setFact(s, 1, 4, { box: 1, dueTurn: 3 }); setFact(s, 1, 6, { box: 2, dueTurn: 5 });
+  setFact(s, 4, 1, { box: 0 }); setFact(s, 6, 1, { box: 0 });
+  for (let seed = 1; seed <= 200; seed++) {
+    const r = Engine.selectNextFact(s, { now: T0, rng: mulberry32(seed), max: 9, current: { a: 1, b: 6 } });
+    assert.deepEqual([r.a, r.b, r.kind], [1, 4, 'working'], `seed ${seed}: ${r.a}×${r.b} ${r.kind}`);
+  }
+  // No stall with a tiny working set (max 2): 1×2 was missed, 1×1 is known, 2×1 is held and 2×2 is
+  // a later family. Play on: 1×2 is practised with 1×1 as the spacer, and once 1×2 reaches box 3,
+  // 2×1 is introduced. Never 'done', and never 2×1 straight after 1×2.
+  const t = fresh();
+  setFact(t, 1, 1, { box: 3, dueAt: T0 + DAY });
+  learn(t, 1, 2, { correct: false });
+  let current = { a: 1, b: 2 }, introduced = -1;
+  const asked = [];
+  for (let n = 0; n < 12 && introduced < 0; n++) {
+    const r = Engine.selectNextFact(t, { now: T0, rng: mulberry32(n), max: 2, current });
+    assert.ok(!r.done, `done after ${asked}`);
+    asked.push(key(r.a, r.b));
+    if (key(r.a, r.b) === '2x1') {
+      introduced = n;
+      assert.equal(r.kind, 'new');
+      assert.ok(box(t, 1, 2) >= 3, '2×1 waited for 1×2 to settle');
+    }
+    learn(t, r.a, r.b, { elapsedMs: 6000 });   // right, but slow: one box at a time
+    current = { a: r.a, b: r.b };
+  }
+  assert.ok(introduced > 0, `2×1 never introduced: ${asked}`);
+  assert.ok(asked.every((k, i) => !(k === '2x1' && asked[i - 1] === '1x2')), `back-to-back: ${asked}`);
+});
+
+test('30. Sprint never asks the turnaround of `current` next when the pool has another fact', () => {
+  let s = fresh();
+  [[3, 4], [4, 3], [5, 6], [6, 5], [7, 8], [8, 7]].forEach(([a, b]) => setFact(s, a, b, { box: 4 }));
+  setFact(s, 4, 3, { box: 4, sprintBox: 1, sprintDueTurn: 0 });   // due, and the lowest Sprint box
+  for (let seed = 1; seed <= 300; seed++) {
+    const r = Engine.selectNextSprintFact(s, { rng: mulberry32(seed), max: 9, current: { a: 3, b: 4 } });
+    assert.ok(!(r.a === 4 && r.b === 3) && !(r.a === 3 && r.b === 4), `seed ${seed}: ${r.a}×${r.b}`);
+  }
+  // A pool of just the pair: the turnaround rather than a repeat.
+  s = fresh(); setFact(s, 3, 4, { box: 4 }); setFact(s, 4, 3, { box: 4 });
+  const r = Engine.selectNextSprintFact(s, { rng: mulberry32(1), max: 9, current: { a: 3, b: 4 } });
+  assert.deepEqual([r.a, r.b], [4, 3]);
 });
 
 // ---------- run ----------
