@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>MathSprout — Spaced-Repetition Times Tables</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -49,6 +49,9 @@
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col justify-between overflow-x-hidden">
 
+  <!-- Screen-reader announcements for answer outcomes -->
+  <div id="sr-live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
   <!-- Top Navigation & Status Bar -->
   <header class="w-full max-w-md mx-auto px-4 pt-4 pb-2 flex items-center justify-between border-b border-slate-800/80">
     <div class="flex items-center gap-2">
@@ -63,10 +66,10 @@
 
     <!-- Tier Switcher Pill (Learn vs. Fluency Sprint) -->
     <div class="flex items-center bg-slate-900 border border-slate-800 p-1 rounded-full">
-      <button id="tier-learn-btn" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-600 text-white transition">
+      <button id="tier-learn-btn" aria-pressed="true" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-600 text-white transition">
         Learn
       </button>
-      <button id="tier-sprint-btn" class="px-2.5 py-1 rounded-full text-[11px] font-bold text-slate-400 hover:text-white transition flex items-center gap-1">
+      <button id="tier-sprint-btn" aria-pressed="false" class="px-2.5 py-1 rounded-full text-[11px] font-bold text-slate-400 hover:text-white transition flex items-center gap-1">
         <span>⚡ Sprint</span>
       </button>
     </div>
@@ -77,11 +80,11 @@
         <span class="text-amber-400 text-sm">🔥</span>
         <span id="streak-display" class="font-display font-bold text-sm text-amber-300">0</span>
       </div>
-      <button id="sound-toggle" aria-label="Toggle Sound" class="p-2 rounded-full bg-slate-900 border border-slate-800 text-slate-300 hover:text-white active:scale-95 transition">
-        <svg id="sound-on-icon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+      <button id="sound-toggle" aria-label="Sound" aria-pressed="true" class="p-2 rounded-full bg-slate-900 border border-slate-800 text-slate-300 hover:text-white active:scale-95 transition">
+        <svg id="sound-on-icon" aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
         </svg>
-        <svg id="sound-off-icon" class="w-4 h-4 hidden text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <svg id="sound-off-icon" aria-hidden="true" class="w-4 h-4 hidden text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
         </svg>
       </button>
@@ -235,10 +238,10 @@
 
         <!-- Heatmap Tier Toggle -->
         <div class="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 mb-3">
-          <button id="hm-tier-learn" class="py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition">
+          <button id="hm-tier-learn" aria-pressed="true" class="py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition">
             Learn Mastery
           </button>
-          <button id="hm-tier-sprint" class="py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">
+          <button id="hm-tier-sprint" aria-pressed="false" class="py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">
             ⚡ Sprint Automaticity
           </button>
         </div>
@@ -273,7 +276,7 @@
 
         <!-- Mode Cards -->
         <div class="grid grid-cols-1 gap-3">
-          <button id="select-easy-btn" class="text-left p-4 rounded-2xl border-2 border-indigo-500 bg-indigo-500/10 transition">
+          <button id="select-easy-btn" aria-pressed="true" class="text-left p-4 rounded-2xl border-2 border-indigo-500 bg-indigo-500/10 transition">
             <div class="flex items-center justify-between">
               <span class="font-display font-bold text-base text-white">🌱 Easy Mode (1 through 9)</span>
               <span id="easy-check" class="text-indigo-400 font-bold text-sm">Active</span>
@@ -282,7 +285,7 @@
           </button>
 
           <div id="hard-mode-card" class="p-4 rounded-2xl border-2 border-slate-800 bg-slate-950/60 transition">
-            <button id="select-hard-btn" class="w-full text-left">
+            <button id="select-hard-btn" aria-pressed="false" class="w-full text-left">
               <div class="flex items-center justify-between">
                 <span class="font-display font-bold text-base text-white">🚀 Hard Mode (1 through N)</span>
                 <span id="hard-check" class="hidden text-purple-400 font-bold text-sm">Active</span>
@@ -295,9 +298,9 @@
               <div class="flex items-center justify-between mb-2">
                 <label for="n-slider" class="text-xs font-semibold text-slate-300">Maximum Factor (N):</label>
                 <div class="flex items-center gap-2">
-                  <button id="n-minus" class="w-7 h-7 rounded-lg bg-slate-800 text-white font-bold flex items-center justify-center active:scale-95">-</button>
+                  <button id="n-minus" aria-label="Smaller N" class="w-7 h-7 rounded-lg bg-slate-800 text-white font-bold flex items-center justify-center active:scale-95">-</button>
                   <span id="n-value-display" class="font-display font-bold text-lg text-purple-400 w-8 text-center">12</span>
-                  <button id="n-plus" class="w-7 h-7 rounded-lg bg-slate-800 text-white font-bold flex items-center justify-center active:scale-95">+</button>
+                  <button id="n-plus" aria-label="Bigger N" class="w-7 h-7 rounded-lg bg-slate-800 text-white font-bold flex items-center justify-center active:scale-95">+</button>
                 </div>
               </div>
               <input id="n-slider" type="range" min="10" max="25" value="12" class="w-full accent-purple-500 cursor-pointer" />
@@ -1310,6 +1313,9 @@
         ? 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500 text-slate-950 transition flex items-center gap-1'
         : 'px-2.5 py-1 rounded-full text-[11px] font-bold text-slate-400 hover:text-white transition flex items-center gap-1';
 
+      learnBtn.setAttribute('aria-pressed', String(!sprint));
+      sprintBtn.setAttribute('aria-pressed', String(sprint));
+
       const stats = $('mastery-stats');
       const bar = $('mastery-bar');
       if (sprint) {
@@ -1418,8 +1424,60 @@
       drawer.classList.remove('hidden');
     }
 
+    const TONE_CLASS = { a: 'bg-indigo-400', b: 'bg-amber-400', faded: 'bg-slate-600 opacity-40' };
+
+    // Draws the engine's hint visual. Nothing is clipped: the card grows to fit.
     function renderHintVisual(container, visual) {
       container.innerHTML = '';
+      container.removeAttribute('role');
+      container.removeAttribute('aria-label');
+      if (visual.type === 'dots') {
+        const { rows, cols, groups } = visual;
+        const small = rows <= 8;
+        const size = small ? 8 : 6;
+        const gap = small ? 4 : 3;
+        const axis = groups[0].axis;
+        const len = axis === 'row' ? rows : cols;
+        const tones = new Array(len).fill('a');
+        groups.forEach((g) => { for (let i = g.from; i < g.to; i++) tones[i] = g.tone; });
+        // Extra space where the colour changes, so the parts read as separate groups.
+        const extra = (i) => (i > 0 && tones[i] !== tones[i - 1] ? gap + 3 : 0);
+        container.setAttribute('role', 'img');
+        container.setAttribute('aria-label', `${rows} rows of ${cols} dots`);
+        for (let r = 0; r < rows; r++) {
+          const rowDiv = document.createElement('div');
+          rowDiv.className = 'flex items-center';
+          rowDiv.style.marginTop = r === 0 ? '0' : `${gap + (axis === 'row' ? extra(r) : 0)}px`;
+          for (let c = 0; c < cols; c++) {
+            const dot = document.createElement('span');
+            dot.className = `rounded-full inline-block ${TONE_CLASS[tones[axis === 'row' ? r : c]]}`;
+            dot.style.width = dot.style.height = `${size}px`;
+            dot.style.marginLeft = c === 0 ? '0' : `${gap + (axis === 'col' ? extra(c) : 0)}px`;
+            rowDiv.appendChild(dot);
+          }
+          container.appendChild(rowDiv);
+        }
+      } else if (visual.type === 'area') {
+        // A rectangle split into two labelled parts, widths in proportion to the split.
+        const box = document.createElement('div');
+        box.className = 'flex w-full max-w-xs h-14 rounded-lg overflow-hidden border border-slate-700';
+        visual.parts.forEach((part, i) => {
+          const el = document.createElement('div');
+          el.className = `${i === 0 ? 'bg-indigo-400' : 'bg-amber-400'} text-slate-950 flex flex-col items-center justify-center leading-tight`;
+          if (i === 0) el.classList.add('border-r-2', 'border-slate-900');
+          el.style.flex = `${part.value} 1 0`;
+          el.style.minWidth = '3.5rem';
+          const label = document.createElement('span');
+          label.className = 'text-[11px] font-semibold';
+          label.textContent = part.label;
+          const value = document.createElement('span');
+          value.className = 'font-display font-bold text-base';
+          value.textContent = part.value;
+          el.append(label, value);
+          box.appendChild(el);
+        });
+        container.appendChild(box);
+      }
     }
 
     function toast(text, colorClass = 'text-emerald-400') {
@@ -1430,13 +1488,17 @@
       el.className = `pointer-events-none absolute top-12 font-display font-bold text-lg ${colorClass} animate-float`;
     }
 
+    let announceFlip = false;
     function announce(text) {
-      // Filled in with the aria-live region in M3.
+      // Alternate a trailing no-break space so repeating the same words is still announced.
+      announceFlip = !announceFlip;
+      $('sr-live').textContent = text + (announceFlip ? ' ' : '');
     }
 
     function renderSoundToggle() {
       $('sound-on-icon').classList.toggle('hidden', !state.soundOn);
       $('sound-off-icon').classList.toggle('hidden', state.soundOn);
+      $('sound-toggle').setAttribute('aria-pressed', String(state.soundOn));
     }
 
     // ---------- Mastery Map ----------
@@ -1474,6 +1536,8 @@
       $('hm-tier-sprint').className = sprintMap
         ? 'py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition'
         : 'py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition';
+      $('hm-tier-learn').setAttribute('aria-pressed', String(!sprintMap));
+      $('hm-tier-sprint').setAttribute('aria-pressed', String(sprintMap));
       $('heatmap-subtitle').textContent = sprintMap
         ? 'Facts join Sprint once they are Mastered in Learn. Tap a square to see it, or to practice it.'
         : 'Tap any square to see how well you know it, or to practice it now.';
@@ -1504,6 +1568,7 @@
           const cell = document.createElement('button');
           cell.className = `aspect-square rounded-md border text-[10px] font-bold flex items-center justify-center transition active:scale-90 ${look.cls}`;
           cell.textContent = row * col;
+          cell.setAttribute('aria-label', `${row} times ${col}, ${look.label}`);
           cell.addEventListener('click', () => inspectCell(row, col));
           grid.appendChild(cell);
         }
@@ -1584,6 +1649,8 @@
       $('hard-mode-card').className = easy
         ? 'p-4 rounded-2xl border-2 border-slate-800 bg-slate-950/60 transition'
         : 'p-4 rounded-2xl border-2 border-purple-500 bg-purple-500/10 transition';
+      $('select-easy-btn').setAttribute('aria-pressed', String(easy));
+      $('select-hard-btn').setAttribute('aria-pressed', String(!easy));
       $('easy-check').classList.toggle('hidden', !easy);
       $('hard-check').classList.toggle('hidden', easy);
       renderHeader();

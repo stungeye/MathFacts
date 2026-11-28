@@ -5,8 +5,8 @@ Spec: `REWRITE_SPEC.md` (v3). Reasons behind the rules: `IMPROVEMENT_PLAN.md`.
 ## Status
 - [x] Git initialised; original file committed as "Original Gemini version".
 - [x] **M1** engine section + `tests/engine.test.mjs` (run `node tests/engine.test.mjs`, Node 24 here).
-- [x] **M2** UI controller, state machine, views. (Hint drawer shows text only until M3.)
-- [ ] **M3** hint visuals, accessibility.
+- [x] **M2** UI controller, state machine, views.
+- [x] **M3** hint visuals (dots with a gap where the colour changes; area bar), aria-live, aria-pressed, labels, zoomable viewport.
 - [ ] **M4** manual browser checks (spec section 15).
 
 ## Decisions
