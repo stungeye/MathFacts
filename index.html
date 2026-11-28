@@ -107,8 +107,13 @@
           <span id="mastery-label">Deck Mastery</span>
           <span id="mastery-stats" class="text-indigo-400 font-semibold">Mastered 0 / 81</span>
         </div>
+        <!-- Learn: stacked Mastered / Planted (box 3) / Learning (box 1–2). Sprint: one bar. -->
         <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800/80 p-0.5">
-          <div id="mastery-bar" class="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-emerald-400 rounded-full transition-all duration-500" style="width: 0%"></div>
+          <div id="mastery-track" role="img" class="h-full flex rounded-full overflow-hidden">
+            <div id="mastery-bar" class="h-full bg-emerald-400 transition-all duration-500" style="width: 0%"></div>
+            <div id="mastery-bar-planted" class="h-full bg-amber-400 transition-all duration-500" style="width: 0%"></div>
+            <div id="mastery-bar-learning" class="h-full bg-indigo-400/80 transition-all duration-500" style="width: 0%"></div>
+          </div>
         </div>
       </div>
 
@@ -184,6 +189,8 @@
 
         <!-- Multiplication Prompt -->
         <div id="equation-box" class="text-center my-auto pt-8">
+          <!-- Shown once, on the first question of a session that starts with check-ins due -->
+          <p id="checkin-note" class="hidden mb-2 text-xs font-semibold text-amber-300"></p>
           <div class="font-display text-5xl sm:text-6xl font-bold tracking-tight text-white flex items-center justify-center gap-3">
             <span id="factor-a">7</span>
             <span class="text-indigo-400 text-4xl">×</span>
@@ -198,15 +205,15 @@
           </div>
         </div>
 
-        <!-- Visual Array / Pedagogical Hint Drawer (Hidden by default) -->
-        <div id="hint-drawer" class="hidden w-full mt-3 pt-3 border-t border-slate-800/80 text-center animate-pop">
-          <p id="hint-strategy-text" class="text-xs text-slate-300 mb-2 font-medium"></p>
-          <div id="dot-grid-container" class="flex flex-col items-center justify-center"></div>
-        </div>
-
         <!-- Gentle Growth-Mindset Correction / Timeout Banner -->
         <div id="correction-banner" class="hidden w-full mt-3 py-2.5 px-3 rounded-xl bg-sky-500/15 border border-sky-400/30 text-center animate-pop">
           <p id="correction-message" class="text-xs text-sky-100 font-medium"></p>
+        </div>
+
+        <!-- Visual Array / Pedagogical Hint Drawer (opened by the hint button, or under the banner after a Learn miss) -->
+        <div id="hint-drawer" class="hidden w-full mt-3 pt-3 border-t border-slate-800/80 text-center animate-pop">
+          <p id="hint-strategy-text" class="text-xs text-slate-300 mb-2 font-medium"></p>
+          <div id="dot-grid-container" class="flex flex-col items-center justify-center"></div>
         </div>
       </div>
 
@@ -250,7 +257,7 @@
           </button>
         </div>
 
-        <p id="heatmap-subtitle" class="text-xs text-slate-400 mb-3">Tap any square to see how well you know it, or to practice it now.</p>
+        <p id="heatmap-subtitle" class="text-xs text-slate-400 mb-3">Tap any square to see how well you know it.</p>
 
         <!-- Legend -->
         <div id="heatmap-legend" class="flex flex-wrap items-center gap-3 text-[11px] text-slate-300 mb-3"></div>
@@ -261,14 +268,9 @@
         </div>
 
         <!-- Selected Cell Inspector -->
-        <div id="cell-inspector" class="mt-3 p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
-          <div>
-            <div id="inspector-title" class="font-display font-bold text-base text-white">Select a tile</div>
-            <div id="inspector-meta" class="text-xs text-slate-400">Tap any square in the grid above</div>
-          </div>
-          <button id="inspector-practice-btn" class="hidden shrink-0 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white transition active:scale-95">
-            Drill Fact
-          </button>
+        <div id="cell-inspector" class="mt-3 p-3 rounded-xl bg-slate-950 border border-slate-800">
+          <div id="inspector-title" class="font-display font-bold text-base text-white">Select a tile</div>
+          <div id="inspector-meta" class="text-xs text-slate-400">Tap any square in the grid above</div>
         </div>
       </div>
     </section>
@@ -817,14 +819,17 @@
       // ---------- Summary ----------
       function masteryCounts(state, max, now) {
         const all = allInRange(state, max);
-        let mastered = 0, instant = 0, workingSet = 0, dueNow = 0;
+        let mastered = 0, instant = 0, workingSet = 0, planted = 0, dueNow = 0, checkInsDue = 0;
         for (const { fact } of all) {
           if (fact.box >= 4) mastered++;
           if (fact.box >= 4 && fact.sprintBox >= 4) instant++;
           if (fact.box === 1 || fact.box === 2) workingSet++;
-          if (isDue(fact, state, now)) dueNow++;
+          if (fact.box === 3) planted++;                       // waiting for its next-day check-in
+          const due = isDue(fact, state, now);
+          if (due) dueNow++;
+          if (due && fact.box >= 3) checkInsDue++;            // day-based check-ins ready now
         }
-        return { total: all.length, mastered, instant, unlocked: mastered, workingSet, dueNow };
+        return { total: all.length, mastered, instant, unlocked: mastered, workingSet, planted, dueNow, checkInsDue };
       }
 
       return {
@@ -967,6 +972,7 @@
       input: '',
       hintUsed: false,
       interrupted: false,
+      peeked: false,          // the Mastery Map was opened while this Learn question was on screen
       questionStart: 0,
       advanceHandle: null,
       timerFrame: null,
@@ -978,9 +984,8 @@
       banner: null,           // HTML for the correction / reveal banner
       needsNewQuestion: false,
       extraPractice: false,   // "Keep practicing" for this page session
-      missCounts: new Map(),  // misses per fact in this page session
-      run: 0,                 // correct answers in a row this page session (success pitch only; never shown)
-      forced: null,           // a Sprint fact queued from the Mastery Map, served after Start
+      checkInNote: '',        // "3 facts ready for a check-in": shown until the first Learn answer
+      run: 0,                // correct answers in a row this page session (success pitch only; never shown)
       heatmapTier: 'learn',
     };
 
@@ -1075,6 +1080,7 @@
       ui.input = '';
       ui.hintUsed = false;
       ui.interrupted = false;
+      ui.peeked = false;
       ui.hintOpen = false;
       ui.banner = null;
       ui.idleCard = null;
@@ -1089,11 +1095,6 @@
       sfx.playTap();
       const max = getMax();
       if (!Engine.sprintUnlocked(state, max)) return showIdle('locked');
-      const f = ui.forced;
-      ui.forced = null;
-      if (f && f.a <= max && f.b <= max && Engine.getFact(state, f.a, f.b).box >= 4) {
-        return beginQuestion({ a: f.a, b: f.b, kind: 'forced' });
-      }
       nextQuestion();
     }
 
@@ -1205,28 +1206,25 @@
       });
       saveState();
       ui.run = correct ? ui.run + 1 : 0;
+      ui.checkInNote = '';
       if (correct) {
         ui.phase = 'feedback';
         sfx.playSuccess(ui.run);
         renderPractice();
-        toast(TOASTS[r.outcome] || 'Correct! ✓');
-        announce('Correct');
+        const peekedHint = ui.peeked && r.outcome === 'hinted';
+        toast(peekedHint ? 'Correct! (You peeked 👀)' : (TOASTS[r.outcome] || 'Correct! ✓'));
+        announce(peekedHint ? 'Correct. You looked at the map, so this one comes back soon.' : 'Correct');
         scheduleAdvance(CONFIG.FEEDBACK_MS.learnCorrect);
         return;
       }
-      const k = Engine.factKey(a, b);
-      const misses = (ui.missCounts.get(k) || 0) + 1;
-      ui.missCounts.set(k, misses);
+      // Any Learn miss: teach the strategy now, worked through to the answer, under the banner.
       ui.phase = 'correcting';
       ui.input = '';
       ui.banner = `Not quite! ${a} × ${b} = <span class="font-bold text-white">${p}</span>. Type ${p} to keep going.`;
-      if (misses >= 2) {
-        ui.hintOpen = true; // second miss this session: show the hint
-        ui.hintUsed = true;
-      }
+      ui.hintOpen = true;
       sfx.playError();
       renderPractice();
-      announce(`Not quite. ${a} times ${b} is ${p}. Type ${p} to keep going.`);
+      announce(`Not quite. ${a} times ${b} is ${p}. ${hintText()} Type ${p} to keep going.`);
     }
 
     function finishCorrection() {
@@ -1287,6 +1285,11 @@
       if (tab === was) return;
       sfx.playTap();
       if (was === 'practice') leavePractice();
+      // Every map cell shows its product: opening it mid-question counts as using a hint.
+      if (tab === 'heatmap' && state.tier === 'learn' && ui.phase === 'answering' && ui.current) {
+        ui.hintUsed = true;
+        ui.peeked = true;
+      }
       showView(tab);
       if (tab === 'heatmap') {
         ui.heatmapTier = state.tier;
@@ -1316,21 +1319,6 @@
       else nextQuestion();
     }
 
-    function drill(a, b, tier) {
-      sfx.playTap();
-      cancelPending();
-      state.tier = tier;
-      saveState();
-      showView('practice');
-      ui.needsNewQuestion = false;
-      if (tier === 'learn') {
-        beginQuestion({ a, b, kind: 'forced' });
-      } else {
-        ui.forced = { a, b };
-        showSprintEntry();
-      }
-    }
-
     // Settings only change state; the next visit to Practice picks a fresh question.
     function settingsChanged() {
       saveState();
@@ -1352,9 +1340,8 @@
       ui.phase = 'idle';
       ui.idleCard = null;
       ui.current = null;
-      ui.forced = null;
       ui.extraPractice = false;
-      ui.missCounts.clear();
+      ui.checkInNote = '';
       ui.run = 0;
       ui.needsNewQuestion = true;
       syncSettingsUI();
@@ -1391,18 +1378,31 @@
 
       const stats = $('mastery-stats');
       const bar = $('mastery-bar');
+      const planted = $('mastery-bar-planted');
+      const learning = $('mastery-bar-learning');
+      const pct = (n, of) => `${of > 0 ? (n / of) * 100 : 0}%`;
       if (sprint) {
         $('mastery-label').textContent = 'Sprint Automaticity';
         stats.textContent = `Instant ${c.instant} / ${c.unlocked}`;
         stats.className = 'text-amber-400 font-semibold';
         bar.style.width = `${c.unlocked > 0 ? Math.round((c.instant / c.unlocked) * 100) : 0}%`;
         bar.className = 'h-full bg-gradient-to-r from-amber-400 to-emerald-400 rounded-full transition-all duration-500';
+        planted.style.width = learning.style.width = '0%';
+        $('mastery-track').setAttribute('aria-label', `Sprint: ${c.instant} of ${c.unlocked} facts instant`);
       } else {
+        // Stacked, so day 1 visibly fills: Mastered (box 4–5) / Planted (box 3) / Learning (box 1–2).
         $('mastery-label').textContent = 'Deck Mastery';
-        stats.textContent = `Mastered ${c.mastered} / ${c.total}`;
-        stats.className = 'text-indigo-400 font-semibold';
-        bar.style.width = `${Math.round((c.mastered / c.total) * 100)}%`;
-        bar.className = 'h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-emerald-400 rounded-full transition-all duration-500';
+        stats.innerHTML =
+          `<span class="text-emerald-400">${c.mastered} mastered</span> · ` +
+          `<span class="text-amber-300">${c.planted} planted</span> · ` +
+          `<span class="text-indigo-300">${c.workingSet} learning</span>`;
+        stats.className = 'font-semibold text-right';
+        bar.style.width = pct(c.mastered, c.total);
+        bar.className = 'h-full bg-emerald-400 transition-all duration-500';
+        planted.style.width = pct(c.planted, c.total);
+        learning.style.width = pct(c.workingSet, c.total);
+        $('mastery-track').setAttribute('aria-label',
+          `${c.mastered} mastered, ${c.planted} planted for a check-in, ${c.workingSet} learning, out of ${c.total} facts`);
       }
       return c;
     }
@@ -1422,11 +1422,7 @@
         return;
       }
       if (which === 'done') {
-        const t = state.today;
-        const facts = t.answered === 1 ? 'fact' : 'facts';
-        const ones = t.learned === 1 ? 'new one' : 'new ones';
-        $('daily-done-text').textContent =
-          `You answered ${t.answered} ${facts} and mastered ${t.learned} ${ones}. Come back tomorrow to lock them in!`;
+        $('daily-done-text').textContent = dailyDoneText(state.today, c);
         $('done-sprint-btn').classList.toggle('hidden', !Engine.sprintUnlocked(state, getMax()));
         return;
       }
@@ -1456,6 +1452,10 @@
         pill.textContent = `Mastered • Box ${f.box}`;
         pill.className = PILL.emerald;
       }
+
+      const note = $('checkin-note');
+      note.textContent = ui.checkInNote;
+      note.classList.toggle('hidden', sprint || !ui.checkInNote || ui.phase !== 'answering');
 
       $('sprint-timer-track').classList.toggle('hidden', !sprint);
       $('sprint-clock-badge').classList.toggle('hidden', !sprint);
@@ -1492,9 +1492,31 @@
         return;
       }
       const hint = Engine.getHint(state, ui.current.a, ui.current.b);
-      $('hint-strategy-text').textContent = hint.text;
+      $('hint-strategy-text').textContent = hintText(hint);
       renderHintVisual($('dot-grid-container'), hint.visual);
       drawer.classList.remove('hidden');
+    }
+
+    // The strategy text; once the answer is out (after a miss, or after answering), its final "?" becomes the answer.
+    function hintText(hint = Engine.getHint(state, ui.current.a, ui.current.b)) {
+      return ui.phase === 'answering' ? hint.text : hint.text.replace(/\?$/, String(productOf(ui.current)));
+    }
+
+    // Daily-done card: no zeros. Day 1 talks about facts planted for tomorrow's check.
+    function dailyDoneText(t, c) {
+      const questions = (n) => `${n} ${n === 1 ? 'question' : 'questions'}`;
+      let head = '';
+      if (t.answered > 0) {
+        head = t.learned > 0
+          ? `You answered ${questions(t.answered)} and mastered ${t.learned} ${t.learned === 1 ? 'fact' : 'facts'} today! `
+          : `You answered ${questions(t.answered)} today. `;
+      }
+      if (c.planted > 0) {
+        const are = c.planted === 1 ? 'fact is' : 'facts are';
+        return `${head}${c.planted} ${are} planted for tomorrow's check. Come back tomorrow to see if they stuck!`;
+      }
+      if (c.workingSet > 0) return `${head}Come back tomorrow to keep your facts growing!`;
+      return `${head || 'Nothing is due right now. '}Come back tomorrow for more!`;
     }
 
     const TONE_CLASS = { a: 'bg-indigo-400', b: 'bg-amber-400', faded: 'bg-slate-600 opacity-40' };
@@ -1612,8 +1634,8 @@
       $('hm-tier-learn').setAttribute('aria-pressed', String(!sprintMap));
       $('hm-tier-sprint').setAttribute('aria-pressed', String(sprintMap));
       $('heatmap-subtitle').textContent = sprintMap
-        ? 'Facts join Sprint once they are Mastered in Learn. Tap a square to see it, or to practice it.'
-        : 'Tap any square to see how well you know it, or to practice it now.';
+        ? 'Facts join Sprint once they are Mastered in Learn. Tap a square to see how fast you are.'
+        : 'Tap any square to see how well you know it.';
       $('heatmap-legend').innerHTML = sprintMap ? LEGEND_SPRINT : LEGEND_LEARN;
 
       const grid = $('heatmap-grid');
@@ -1652,7 +1674,6 @@
     function resetInspector() {
       $('inspector-title').textContent = 'Select a tile';
       $('inspector-meta').textContent = 'Tap any square in the grid above';
-      $('inspector-practice-btn').classList.add('hidden');
     }
 
     function localDayDiff(fromMs, toMs) {
@@ -1672,29 +1693,19 @@
 
     const BOX_NAMES = ['Unseen', 'Box 1 (Learning)', 'Box 2 (Reviewing)', 'Box 3 (Reviewing)', 'Box 4 (Mastered)', 'Box 5 (Mastered)'];
     const SPRINT_NAMES = ['Unlocked (New)', 'Sprint Box 1', 'Sprint Box 2', 'Sprint Box 3', 'Sprint Box 4 (Instant)', 'Sprint Box 5 (Instant)'];
-    const BTN_INDIGO = 'shrink-0 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white transition active:scale-95';
-    const BTN_AMBER = 'shrink-0 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-bold text-slate-950 transition active:scale-95';
 
     function inspectCell(a, b) {
       sfx.playTap();
       const f = Engine.getFact(state, a, b);
-      const btn = $('inspector-practice-btn');
-      btn.classList.remove('hidden');
       $('inspector-title').textContent = `${a} × ${b} = ${a * b}`;
       const meta = $('inspector-meta');
 
       if (ui.heatmapTier === 'sprint') {
         if (f.box < 4) {
           meta.textContent = `Locked • Reach Learn Box 4 first (now Box ${f.box})`;
-          btn.textContent = 'Learn Fact';
-          btn.className = BTN_INDIGO;
-          btn.onclick = () => drill(a, b, 'learn');
         } else {
           const speed = f.sprintMs > 0 ? ` • Avg ${(f.sprintMs / 1000).toFixed(1)}s` : '';
           meta.textContent = `${SPRINT_NAMES[f.sprintBox]}${speed}`;
-          btn.textContent = '⚡ Sprint Fact';
-          btn.className = BTN_AMBER;
-          btn.onclick = () => drill(a, b, 'sprint');
         }
         return;
       }
@@ -1706,9 +1717,6 @@
         if (f.box > 0) parts.push(nextCheckText(f, appNow()));
         meta.textContent = parts.join(' • ');
       }
-      btn.textContent = 'Drill Fact';
-      btn.className = BTN_INDIGO;
-      btn.onclick = () => drill(a, b, 'learn');
     }
 
     // ---------- Settings ----------
@@ -1737,6 +1745,8 @@
       renderSoundToggle();
       syncSettingsUI();
       showView('practice');
+      const due = Engine.masteryCounts(state, getMax(), appNow()).checkInsDue;
+      if (due > 0) ui.checkInNote = `🌱 ${due} ${due === 1 ? 'fact' : 'facts'} ready for a check-in`;
       if (state.tier === 'sprint') showSprintEntry(); // the timer never starts without a tap
       else nextQuestion();
 

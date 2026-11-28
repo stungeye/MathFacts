@@ -689,6 +689,33 @@ test('18. new facts come in strategy order: hints only lean on facts met earlier
   assert.ok(easy.slice(17, 30).every((k) => k.split('x').includes('2')));
 });
 
+test('19. masteryCounts splits the deck into mastered / planted (box 3) / learning, and counts due check-ins', () => {
+  const s = fresh();
+  let c = Engine.masteryCounts(s, 9, T0);
+  assert.deepEqual([c.total, c.mastered, c.planted, c.workingSet, c.checkInsDue], [81, 0, 0, 0, 0]);
+
+  // Day 1: a fast known fact is planted (box 3); a slower one is learning (box 2).
+  learn(s, 2, 3, { elapsedMs: 1000 });
+  learn(s, 2, 4, { elapsedMs: 6000 });
+  c = Engine.masteryCounts(s, 9, T0);
+  assert.deepEqual([c.mastered, c.planted, c.workingSet, c.checkInsDue], [0, 1, 1, 0]);
+
+  // Next morning the planted fact is a due check-in (box 1–2 facts never count as check-ins).
+  const morning = at(2026, 11, 29, 8);
+  c = Engine.masteryCounts(s, 9, morning);
+  assert.equal(c.checkInsDue, 1);
+  assert.ok(c.dueNow >= c.checkInsDue);
+
+  // Remembering it masters it: it leaves "planted" and is no longer due.
+  assert.equal(learn(s, 2, 3, { now: morning }).outcome, 'mastered');
+  c = Engine.masteryCounts(s, 9, morning);
+  assert.deepEqual([c.mastered, c.planted, c.checkInsDue], [1, 0, 0]);
+
+  // A due box 4 fact is also a check-in.
+  c = Engine.masteryCounts(s, 9, midnightAfter(morning, 3));
+  assert.equal(c.checkInsDue, 1);
+});
+
 // ---------- run ----------
 let failed = 0;
 for (const { name, fn } of tests) {

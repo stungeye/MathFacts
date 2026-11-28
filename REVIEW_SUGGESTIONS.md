@@ -21,6 +21,22 @@ tests pin `TZ=America/Toronto` so the DST cases run everywhere. The header shows
 number with "days" under it, so it fits at 360 px. Already there, not changed: below about 400 px the
 "⚡ Sprint" label wraps onto two lines.
 
+**Status (2026-11-28):** batch B (items 2, 5, 6) implemented, not committed; 20/20 engine tests pass.
+`Engine.masteryCounts` also returns `planted` (box 3) and `checkInsDue` (box 3–5 facts due now). The
+Learn bar is stacked: Mastered (emerald) / Planted (amber) / Learning (indigo), captioned "8 mastered ·
+8 planted · 0 learning", with an aria-label. The Sprint bar is unchanged. The done card says "You
+answered N questions" (it counts answers, not distinct facts), adds "and mastered N facts" only when
+`today.learned > 0`, and then says how many facts are planted for tomorrow's check; it has no zero
+anywhere. On page load with check-ins due, the first Learn card shows "🌱 N facts ready for a
+check-in" until the first answer. Any Learn miss opens the hint drawer, now under the correction banner,
+with the strategy's final "?" replaced by the answer (the screen reader hears it too); `missCounts` and
+the dead `hintUsed` line are gone. Opening the Mastery Map during a Learn question sets `hintUsed`, and
+a correct answer afterwards toasts "Correct! (You peeked 👀)". The map's "Drill Fact" / "⚡ Sprint
+Fact" button is removed: it asked a fact right after showing its product, and it went around the
+scheduler. `drill()`, `ui.forced` and the forced-fact branch in `startSprint` are gone too. The details
+box still shows the fact's stage, accuracy, next check-in and Sprint speed, and the map subtitles no
+longer mention practising.
+
 ---
 
 ## 1. Schedule check-ins by calendar day, not by hours (core loop bug)
