@@ -7,7 +7,7 @@ Spec: `REWRITE_SPEC.md` (v3). Reasons behind the rules: `IMPROVEMENT_PLAN.md`.
 - [x] **M1** engine section + `tests/engine.test.mjs` (run `node tests/engine.test.mjs`, Node 24 here).
 - [x] **M2** UI controller, state machine, views.
 - [x] **M3** hint visuals (dots with a gap where the colour changes; area bar), aria-live, aria-pressed, labels, zoomable viewport.
-- [ ] **M4** manual browser checks (spec section 15).
+- [x] **M4** manual browser checks (spec section 15): all 11 pass at 375×667, 390×844 and 360 px. See "M4 results".
 
 ## Decisions
 - `CONFIG` sits between `/* CONFIG:BEGIN */ … /* CONFIG:END */` so the test can load it along with the
@@ -33,3 +33,27 @@ Spec: `REWRITE_SPEC.md` (v3). Reasons behind the rules: `IMPROVEMENT_PLAN.md`.
 - Reset stays on the Modes screen and shows "Progress reset" (no question is loaded from Settings).
 - Loading a v2 save writes a copy to `mathsprout_backup_<ms>` before upgrading (extra safety, not in spec).
 - `.claude/launch.json` serves the folder with `python -m http.server 8765` for manual checks.
+
+## M4 results (2026-11-28, in-app browser, `python -m http.server`)
+Checks were driven by script in the page (key events, `visibilitychange` with a stubbed
+`document.visibilityState`) rather than by hand, so real touch input on a phone is still worth a try.
+1. Sprint answer → Mastery Map → wait: no `sprintBox` or streak change. ✓
+2. Sprint → Modes, slider + Easy, wait, return: no demotions, gate shows. ✓
+3. Reload in Sprint: gate, no timer frame. ✓
+4. Sprint question, page hidden 5 s: no timeout, gate on return, nothing recorded. ✓
+5. Learn answer, then Sprint → Learn quickly: question doesn't change again. ✓
+6. Learn miss waits; wrong value + Enter clears; right value advances; second miss opens the hint. ✓
+7. Hints 9×9, 10×10, 7×9, 4×6, 6×8, 12×7 (area), 13×14 (area): full visual, no product in text. ✓
+   Worst case (10×10 hint + banner at 375×667): card grows, page scrolls to the numpad.
+8. Played Learn to the done card (34 answers), reloaded with `?debugDays=1`: the 16 box-3 facts came
+   first and each turned Mastered. ✓
+9. Real v2 save made by running the original file: all 81 facts' boxes, sprint boxes, attempts match;
+   box ≥ 3 due now; 35 touched facts stored; backup copy written. ✓
+10. Hard N=25 at 360 px: scrolled to 20×20, header row and column stay visible. ✓
+11. Sound off survives reload. ✓
+
+Fix from M4: at 360 px the header overflowed by ~12 px (pre-existing) and clipped the sound button;
+header and streak pill padding now shrink below 375 px only.
+
+## Left for the owner
+- Offline use (spec section 16): still needs the Tailwind Play CDN and Google Fonts.
