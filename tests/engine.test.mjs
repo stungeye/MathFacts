@@ -831,6 +831,46 @@ test('23. growth stages cover every box and agree with masteryCounts', () => {
   assert.deepEqual([c.workingSet, c.growing, c.mastered, c.instant, c.total], [2, 2, 2, 1, 81]);
 });
 
+test('24. save / restore: an exported save (file or code text) round-trips through migrate(); non-saves are refused', () => {
+  // A lived-in state: Learn answers on two days, a Sprint best, hard mode.
+  let s = sprintReady();
+  learn(s, 2, 3);
+  learn(s, 7, 8, { correct: false });
+  learn(s, 3, 3, { now: T0 + DAY });
+  sprint(s, 1, 2, 'correct', { elapsedMs: 1500 });
+  s.sprintBest = { correct: 11, avgMs: 1650 };
+  s.mode = 'hard'; s.customN = 15; s.tier = 'sprint'; s.soundOn = false;
+  s = plain(s);
+
+  const save = plain(Engine.exportSave(s, T0 + DAY));
+  assert.equal(save.app, 'MathSprout');
+  assert.equal(save.exportedAt, new Date(T0 + DAY).toISOString());
+  const text = JSON.stringify(save);                  // what the file and the code both carry
+  const later = T0 + 2 * DAY;                         // restored on another day
+  const r = Engine.importSave(JSON.parse(text), later);
+  assert.equal(r.ok, true);
+  assert.equal(r.exportedAt, save.exportedAt);
+  assert.deepEqual(plain(r.state), s);
+  assert.deepEqual(plain(r.state), plain(Engine.migrate(s, later)));
+  assertValidState(r.state);
+  // Same Mastery Map before and after.
+  assert.deepEqual(plain(Engine.masteryCounts(r.state, 15, later)), plain(Engine.masteryCounts(s, 15, later)));
+  // Exporting doesn't share objects with the live state.
+  const live = plain(s);
+  const exp = Engine.exportSave(live, T0);
+  exp.state.facts['2x3'].box = 0;
+  assert.notEqual(live.facts['2x3'].box, 0);
+
+  // A bare saved state (as copied out of localStorage) is accepted too.
+  assert.deepEqual(plain(Engine.importSave(plain(s), later).state), s);
+
+  // Anything else is refused.
+  for (const bad of [null, 5, 'x', [], {}, { facts: {} }, { app: 'MathSprout' }, { app: 'MathSprout', state: [] },
+    { app: 'MathSprout', state: { schemaVersion: 5 } }, { app: 'Other', state: s }, { schemaVersion: 5, facts: [] }]) {
+    assert.equal(Engine.importSave(bad, later).ok, false, JSON.stringify(bad));
+  }
+});
+
 // ---------- run ----------
 let failed = 0;
 for (const { name, fn } of tests) {

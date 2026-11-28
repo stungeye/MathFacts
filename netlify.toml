@@ -1,0 +1,10 @@
+# Netlify: publish only the app (index.html), not the repo's notes, tests or tools.
+# The CSS and fonts are already inlined in index.html, so nothing is built here.
+# The --check step fails the deploy if index.html's inlined CSS is out of date
+# (fix by running `npm run build:css` locally and committing).
+[build]
+  command = "npm run build:css -- --check && rm -rf dist && mkdir dist && cp index.html dist/"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"

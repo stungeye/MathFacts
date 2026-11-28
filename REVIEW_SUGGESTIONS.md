@@ -62,6 +62,39 @@ the map legend and cells, the inspector, the done card, the lock card and Settin
 At the user's request the purple "×" logo square was removed from the header. "⚡ Sprint" now fits on
 one line at 375 px.
 
+**Status (2026-11-28):** batch D (items 9, 10) implemented, not committed; 25/25 engine tests pass.
+The page makes no network requests: the Play CDN script and the Google Fonts link are gone. Tailwind
+v3.4.17 (the version the CDN served, with the default config, plus autoprefixer as the CDN had) is built
+ahead of time and inlined between `/* TAILWIND:BEGIN */` and `/* TAILWIND:END */`, after the custom
+`<style>` block, where the CDN injected it. **Rebuild after changing classes: `npm run build:css`**
+(first time `npm install`; `-- --check` only reports whether it is up to date). `tools/build-css.mjs`
+scans `index.html` itself, JS strings included, so runtime class strings are found as long as each
+class is written whole (no `bg-${x}`). The fonts are self-hosted: the Latin variable woff2 files of
+Fredoka (500–700) and Plus Jakarta Sans (400–700), both SIL OFL 1.1 from `@fontsource-variable`, are
+inlined as base64 between `FONTS:BEGIN/END`. `index.html` grew from 98 KB to about 220 KB, still one
+file that works opened directly. A computed-style diff of every element against `8a6cab4` (15 states:
+Learn question and hints, correction, Map in both tiers with the inspector, Settings, done, Sprint gate,
+question and summary) found no differences at 320, 375 and 1280 px, apart from two `-webkit-` names
+inside `transition-property` that today's autoprefixer no longer adds. `navigator.storage.persist()` is
+requested on start (skipped if already persisted; never throws). Settings has a "Save / restore
+progress" card: "Download save file" (`mathsprout-progress-YYYY-MM-DD.json`) and "Copy save code"
+(`MS1z:` + base64 of the gzipped JSON, about 900 characters for an Easy deck, or `MS1:` plain where
+`CompressionStream` is missing). Restore takes a file or a pasted code (spaces and line breaks are
+ignored), checks it with `Engine.importSave` (a `{ app: 'MathSprout', state }` wrapper or a bare saved
+state, run through `migrate()`), then asks before replacing ("…save from 28 November 2026? It has 18
+blooming, 14 growing and 18 sprouting facts…"). Bad input shows an error and changes nothing. New engine
+exports are `exportSave` and `importSave`, and test 24 covers the round trip and refusals. Reset and
+restore share `startOver()`. Item 9(d), a manifest and service worker, was **skipped**: a service worker
+needs separate files served over http(s), which breaks the single-file, open-it-directly app, and it
+needs icons plus cache versioning so children don't get stuck on old builds. With everything inlined,
+the page already renders offline, and the save file or code covers storage loss. Item 10: each new
+question is announced ("7 times 8", with the check-in note first when it shows), and so is a resumed
+Learn question. Idle cards (gate, summary, done, locked) are announced from what they show when they
+appear, with emoji stripped; result announcements are unchanged. The Learn/Sprint switch buttons and the
+💡 hint button are 44 px tall (`min-h-[44px]`; the hint is also `text-sm px-4`). The header is 74 px
+tall at every width from 320 to 430 px, with no overlap or sideways scroll, and the card's top row and
+the toast moved down slightly to make room.
+
 ---
 
 ## 1. Schedule check-ins by calendar day, not by hours (core loop bug)
