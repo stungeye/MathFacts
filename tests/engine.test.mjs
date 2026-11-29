@@ -1201,6 +1201,164 @@ test('30. Sprint never asks the turnaround of `current` next when the pool has a
   assert.deepEqual([r.a, r.b], [4, 3]);
 });
 
+test('31. hint steps: one line each, the "?" only on the last, tones match the picture', () => {
+  const visualTones = (v) => {
+    if (v.type === 'dots') return new Set(v.groups.map((g) => g.tone));
+    if (v.type === 'area') return new Set(['a', 'b']);   // part 1 indigo, part 2 amber
+    return new Set();
+  };
+  const check = (s, a, b) => {
+    const h = Engine.getHint(s, a, b);
+    const tag = `${a}×${b} (${h.strategy})`;
+    assert.ok(Array.isArray(h.steps) && h.steps.length >= 2, `${tag} has no steps`);
+    h.steps.forEach((st, i) => {
+      assert.equal(typeof st.text, 'string', tag);
+      assert.ok(st.text.length > 0 && !/\n/.test(st.text), `${tag} step ${i} is not one line`);
+      assert.ok(st.tone === undefined || ['a', 'b'].includes(st.tone), `${tag} step ${i} tone ${st.tone}`);
+      if (st.tone && h.visual.type !== 'none') {
+        assert.ok(visualTones(h.visual).has(st.tone), `${tag} step ${i} is ${st.tone} but no dots are`);
+      }
+      const last = i === h.steps.length - 1;
+      assert.equal(st.text.includes('?'), last, `${tag} step ${i}: "?" only on the last step`);
+      if (h.strategy !== 'ones' && h.strategy !== 'turnaround') {
+        assert.ok(!new RegExp(`\\b${a * b}\\b`).test(st.text), `${tag} step ${i} states the product: "${st.text}"`);
+      }
+    });
+    assert.ok(h.steps[h.steps.length - 1].text.endsWith('?'), `${tag} last step does not end with "?"`);
+    return h;
+  };
+  const s = fresh();
+  for (let a = 1; a <= 12; a++) for (let b = 1; b <= 12; b++) check(s, a, b);
+
+  const stepsOf = (st, a, b) => plain(check(st, a, b).steps);
+  const seen = new Set();
+  const expect = (st, a, b, strategy, steps) => {
+    assert.equal(Engine.getHint(st, a, b).strategy, strategy, `${a}×${b}`);
+    assert.deepEqual(stepsOf(st, a, b), steps, `${a}×${b} (${strategy})`);
+    seen.add(strategy);
+  };
+  expect(s, 1, 7, 'ones', [{ text: '1 group of 7 is just 7' }, { text: '1 × 7 = ?' }]);
+  expect(s, 10, 7, 'tens', [{ text: 'Times 10' }, { text: '7 tens make ?' }]);
+  expect(s, 2, 8, 'double', [{ text: 'Double 8' }, { text: '8 + 8 = ?' }]);
+  expect(s, 5, 7, 'fives', [{ text: '7 × 10 = 70' }, { text: '5 × 7 is half of that', tone: 'a' }, { text: 'Half of 70 = ?' }]);
+  expect(s, 9, 8, 'nines', [{ text: '8 × 10 = 80' }, { text: 'Take away one 8' }, { text: '80 − 8 = ?' }]);
+  expect(s, 4, 7, 'double-double', [{ text: 'Double 7: 7 + 7 = 14', tone: 'a' },
+    { text: 'Two more groups: 7 + 7 = 14', tone: 'b' }, { text: '14 + 14 = ?' }]);
+  expect(s, 3, 6, 'double-plus', [{ text: 'Double 6: 6 + 6 = 12', tone: 'a' },
+    { text: 'One more group of 6', tone: 'b' }, { text: '12 + 6 = ?' }]);
+  expect(s, 7, 8, 'split5', [{ text: 'Split 7 into 5 + 2' }, { text: '5 × 8 = 40', tone: 'a' },
+    { text: '2 × 8 = 16', tone: 'b' }, { text: '40 + 16 = ?' }]);
+  expect(s, 12, 7, 'split10', [{ text: 'Split 12 into 10 + 2' }, { text: '10 × 7 = 70', tone: 'a' },
+    { text: '2 × 7 = 14', tone: 'b' }, { text: '70 + 14 = ?' }]);
+  const t = fresh();
+  setFact(t, 8, 7, { box: 3, dueAt: T0 + DAY });
+  expect(t, 7, 8, 'turnaround', [{ text: 'Turn it around!' }, { text: 'You already know 8 × 7' }, { text: '7 × 8 = 8 × 7 = ?' }]);
+  assert.equal(seen.size, 10, 'every strategy covered');
+
+  // The tones point at the right dots: in 7×8 (split 7 into 5 + 2) rows 0–4 are indigo ('a'), rows 5–6 amber ('b').
+  const v = Engine.getHint(s, 7, 8).visual;
+  assert.deepEqual(plain(v.groups), [{ from: 0, to: 5, axis: 'row', tone: 'a' }, { from: 5, to: 7, axis: 'row', tone: 'b' }]);
+  // ...and in the area model the first part ('a') is the 10 × part.
+  assert.equal(Engine.getHint(s, 12, 12).visual.parts[0].label, '10 × 12');
+});
+
+test('32. tricky facts: ≥ 3 Learn misses and not Blooming, most misses first, at most 5, in range only', () => {
+  const s = fresh();
+  assert.deepEqual(plain(Engine.trickyFacts(s, 9)), [], 'a fresh save has none');
+  setFact(s, 7, 8, { box: 2, attempts: 6, correct: 2 });   // 4 misses
+  setFact(s, 6, 7, { box: 1, attempts: 5, correct: 2 });   // 3 misses
+  setFact(s, 8, 6, { box: 3, attempts: 9, correct: 4 });   // 5 misses, Growing still counts
+  setFact(s, 3, 4, { box: 1, attempts: 4, correct: 2 });   // 2 misses: not tricky
+  setFact(s, 9, 9, { box: 4, attempts: 9, correct: 4 });   // 5 misses but Blooming: left out
+  assert.deepEqual(plain(Engine.trickyFacts(s, 9)),
+    [{ a: 8, b: 6, misses: 5 }, { a: 7, b: 8, misses: 4 }, { a: 6, b: 7, misses: 3 }]);
+  assert.equal(Engine.missesOf(Engine.getFact(s, 7, 8)), 4);
+  assert.equal(Engine.missesOf(Engine.getFact(s, 2, 2)), 0);
+
+  // Once 7×8 blooms it drops off; a lapse back to box 1 brings it back (the misses are lifetime).
+  setFact(s, 7, 8, { box: 4, attempts: 7, correct: 3 });
+  assert.ok(!Engine.trickyFacts(s, 9).some((t) => t.a === 7 && t.b === 8));
+  learn(s, 7, 8, { correct: false });
+  assert.deepEqual(plain(Engine.trickyFacts(s, 9)[0]), { a: 7, b: 8, misses: 5 });
+
+  // Same misses: fewer attempts (lower accuracy) first, then table order. Never more than 5.
+  const t = fresh();
+  setFact(t, 4, 6, { box: 1, attempts: 8, correct: 5 });   // 3 of 8
+  setFact(t, 6, 4, { box: 1, attempts: 3, correct: 0 });   // 3 of 3
+  for (const [a, b] of [[7, 7], [8, 8], [6, 6], [9, 7]]) setFact(t, a, b, { box: 2, attempts: 3, correct: 0 });
+  const list = plain(Engine.trickyFacts(t, 9));
+  assert.equal(list.length, CONFIG.TRICKY.MAX);
+  assert.deepEqual(list.map((x) => `${x.a}x${x.b}`), ['6x4', '6x6', '7x7', '8x8', '9x7']);
+
+  // Only facts in range: Easy (max 9) leaves out 11×7; Hard 12 shows it. Start at 5 leaves out 4×6.
+  setFact(t, 11, 7, { box: 1, attempts: 9, correct: 1 });
+  assert.ok(!Engine.trickyFacts(t, 9).some((x) => x.a === 11));
+  assert.deepEqual(plain(Engine.trickyFacts(t, 12)[0]), { a: 11, b: 7, misses: 8 });
+  t.minN = 5;
+  assert.ok(!Engine.trickyFacts(t, 9).some((x) => x.a === 4 || x.b === 4));
+  assert.equal(Engine.trickyFacts(t, 9).length, 4);   // 6×6, 7×7, 8×8, 9×7
+});
+
+test('33. hint summary: the strategy in plain words for grown-ups, without the answer', () => {
+  const s = fresh();
+  const cases = [[7, 8, 'split5', 'split 7 into 5 + 2'], [12, 7, 'split10', 'split 12 into 10 + 2'],
+    [1, 6, 'ones', '1 group of 6 is just 6'], [10, 7, 'tens', 'count 7 tens'], [2, 8, 'double', 'double 8'],
+    [5, 7, 'fives', 'half of 7 × 10'], [9, 6, 'nines', '6 × 10, take away one 6'],
+    [4, 7, 'double-double', 'double 7, then double again'], [3, 8, 'double-plus', 'double 8, plus one more 8']];
+  for (const [a, b, strategy, summary] of cases) {
+    const h = Engine.getHint(s, a, b);
+    assert.equal(h.strategy, strategy, `${a}×${b}`);
+    assert.equal(h.summary, summary, `${a}×${b}`);
+  }
+  for (let a = 1; a <= 12; a++) {
+    for (let b = 1; b <= 12; b++) {
+      const h = Engine.getHint(s, a, b);
+      assert.ok(typeof h.summary === 'string' && h.summary.length > 0, `${a}×${b} has no summary`);
+      if (a > 1 && b > 1) assert.ok(!new RegExp(`\b${a * b}\b`).test(h.summary), `${a}×${b} summary states the product`);
+    }
+  }
+  // With the turnaround known, the child sees "Turn it around!"; `turnaround: false` gives the fact's own strategy.
+  setFact(s, 8, 7, { box: 3, dueAt: T0 + DAY });
+  assert.equal(Engine.getHint(s, 7, 8).strategy, 'turnaround');
+  assert.equal(Engine.getHint(s, 7, 8).summary, 'turn it around: 8 × 7 is the same');
+  const own = Engine.getHint(s, 7, 8, { turnaround: false });
+  assert.equal(own.strategy, 'split5');
+  assert.equal(own.summary, 'split 7 into 5 + 2');
+});
+
+test('34. Hard Mode: a dot picture that does not fit 10 rows × 12 columns is drawn turned, not dropped', () => {
+  const s = fresh();
+  const tonesAlong = (v) => {
+    const axis = v.groups[0].axis;
+    assert.ok(v.groups.every((g) => g.axis === axis), 'groups share one axis');
+    const tones = Array(axis === 'row' ? v.rows : v.cols).fill(null);
+    for (const g of v.groups) for (let i = g.from; i < g.to; i++) { assert.equal(tones[i], null, 'overlap'); tones[i] = g.tone; }
+    assert.ok(tones.every((t) => t !== null), 'groups cover the grid');
+    return tones.join(',');
+  };
+  // Each pair: the order that already fitted and the turned one get the same picture and the same tones.
+  for (const [a, b, strategy] of [[12, 2, 'double'], [11, 5, 'fives'], [12, 9, 'nines'], [11, 4, 'double-double'], [11, 1, 'ones']]) {
+    const h = Engine.getHint(s, a, b);
+    const g = Engine.getHint(s, b, a);
+    const tag = `${a}×${b}`;
+    assert.equal(h.strategy, strategy, tag);
+    assert.equal(h.visual.type, 'dots', `${tag} has a picture`);
+    assert.ok(h.visual.rows <= 10 && h.visual.cols <= 12, `${tag} fits`);
+    assert.equal(h.visual.rows * h.visual.cols, strategy === 'fives' || strategy === 'nines' ? 10 * Math.max(a, b) : a * b, tag);
+    assert.deepEqual([h.visual.rows, h.visual.cols], [g.visual.rows, g.visual.cols], `${tag} same shape as ${b}×${a}`);
+    assert.equal(tonesAlong(h.visual), tonesAlong(g.visual), `${tag} same tones as ${b}×${a}`);
+    // The steps' tones still point at dots in the turned picture.
+    const tones = new Set(h.visual.groups.map((x) => x.tone));
+    for (const st of h.steps) if (st.tone) assert.ok(tones.has(st.tone), `${tag} step tone ${st.tone}`);
+  }
+  assert.deepEqual(plain(Engine.getHint(s, 12, 2).visual),
+    { type: 'dots', rows: 2, cols: 12, groups: [{ from: 0, to: 1, axis: 'row', tone: 'a' }, { from: 1, to: 2, axis: 'row', tone: 'b' }] });
+  // Unchanged: split-10 keeps the area model when the dots don't fit, and pictures too big both ways stay off.
+  assert.equal(Engine.getHint(s, 12, 7).visual.type, 'area');
+  assert.equal(Engine.getHint(s, 12, 12).visual.type, 'area');
+  assert.equal(Engine.getHint(s, 5, 14).visual.type, 'none');
+});
+
 // ---------- run ----------
 let failed = 0;
 for (const { name, fn } of tests) {

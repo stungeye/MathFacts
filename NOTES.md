@@ -67,10 +67,10 @@ turnaround straight after it, and hold a new turnaround until its partner reache
 
 | Task | Status |
 | --- | --- |
-| 1. Keypad on screen, hints as steps | not started |
-| 2. Turnaround spacing | **done** (not committed) |
-| 3. Tricky facts on the map | not started |
-| 4. Two feedback fixes | not started |
+| 1. Keypad on screen, hints as steps | **done** (not committed) |
+| 2. Turnaround spacing | **done**, committed in ab65ace |
+| 3. Tricky facts on the map | **done** (not committed) |
+| 4. Two feedback fixes | **done** (not committed) |
 
 ### Task 2: what was built (engine only)
 
@@ -97,3 +97,79 @@ turnaround straight after it, and hold a new turnaround until its partner reache
 - Verified: `npm test` 31/31. Browser (file:// tab, `saveState` stubbed, fresh in-memory profile, 30 Learn
   questions with misses, slow and fast answers): no a × b followed by b × a; 4×1, 6×1, 3×1 each came only after
   their partner reached box 3; 2×1 stayed held while 1×2 kept being missed.
+
+### Task 1: what was built (2026-11-28)
+
+- **Engine**: `getHint` returns `steps` next to `text` (kept for announcements): one line each, the "?" only on
+  the last. `tone` 'a' / 'b' on the lines about the indigo / amber dots (split5/split10: "5 × 8 = 40" indigo,
+  "2 × 8 = 16" amber; double-double / double-plus: first double indigo, the rest amber; fives: "5 × n is half"
+  indigo). Double, nines, tens, ones and turnaround have no toned lines (one-tone or half-faded pictures).
+  Test 31 covers all 10 strategies (exact steps), "?" only last, tones present in the picture, no product.
+- **Steps on screen**: `<ol id="hint-steps">`, 16 px display font, toned lines in indigo-300 / amber-300 with a
+  small dot of the same colour; the last line 20 px white. After the answer is out its "?" becomes the answer
+  (`withAnswer`). Banner text 16 px (`text-base`).
+- **Fit**: `fitPractice()` gives `#view-practice` a pixel height while a question shows (cleared for idle cards,
+  which keep their natural height). If the nav fits with a card ≥ 240 px it stays on screen (390×844);
+  otherwise the nav sits just below the fold as before and the card takes that space (360×640, 375×667).
+  Card is `flex-1 min-h-0`. Keypad buttons `py-2` at `max-height: 700px` (50 px, still ≥ 44).
+- **Compact card** (`.compact`, CSS in the custom style block) while the drawer or a banner shows: one-line
+  "7 × 8 = [?]", nudge / check-in note hidden. Under `max-height: 760px` the progress bars step aside while
+  the hint is open (`#view-practice.hint-open`).
+- **Picture sizing**: `dotSizeFor` picks 10 → 3 px dots to fit the room under the steps; if that would be
+  < 6 px and beside the steps is bigger, the picture goes beside them (`.hint-side`, `hintRoom`). Area model
+  40–56 px tall, beside the steps when it doesn't fit under. The drawer scrolls only as a last resort, steps first.
+- Refit on `resize` (rAF-throttled).
+
+Verified in the browser (`saveState` stubbed): `#btn-submit` bottom vs `innerHeight` at 360×640 (620), 375×667
+(647), 390×844 (748) for plain 7×8, hint on 2×3 / 6×7 / 9×8, miss on 7×8, Hard N=12 hint on 12×12 and 11×7
+(plus misses on both): all on screen, drawer scroll 0, steps and picture fully visible, steps ≥ 16 px. Miss
+announcement still reads the whole strategy. Sprint-style reveal banner, done card, Map tab and back all fine;
+no console errors. `npm test` 32/32, CSS check up to date.
+Not verified: the refit on a real rotation. The pane's viewport emulation fires no `resize`, so the refit path
+was checked by dispatching `resize` by hand. Real phones / mobile toolbars not tried.
+
+### Task 3: what was built (2026-11-28)
+
+- **Engine**: `trickyFacts(state, max)` lists facts in range (`allInRange`, so Start at and N apply) with
+  ≥ `CONFIG.TRICKY.MIN_MISSES` (3) misses that aren't Blooming, most misses first, at most `TRICKY.MAX` (5).
+  Ties: fewer attempts first (lower accuracy), then table order. `missesOf(fact)` = `attempts − correct` (never
+  below 0); only Learn answers change these, so Sprint misses don't count. Misses are lifetime: a fact that
+  bloomed and then lapsed shows again. `getHint` now also returns `summary`, the strategy in a few plain words
+  ("split 7 into 5 + 2"), and takes `{ turnaround: false }` to skip "Turn it around!". Tests 32 and 33.
+- **Map row** (under the legend, Learn view only): "For grown-ups: tricky facts to practise together", then a
+  `<ul aria-labelledby>` of 44 px chips ("7 × 8"; name "7 times 8, missed 4 times"). The row is hidden when the
+  list is empty, so no "0" is ever shown. Chips show the fact only, with no count. A chip opens the fact in the
+  inspector, scrolls the inspector into view and reads it out through `#sr-live` (the inspector isn't a live
+  region, because grid taps would be too chatty).
+- **Inspector** (Learn view): the grown-up line reads "Learn box 2 of 5 • missed 4 times • Strategy: split 7 into
+  5 + 2". "Missed" only shows when there's at least 1 miss. The strategy also shows for facts not practised yet.
+  It's always the fact's own strategy, even when the child gets "Turn it around!", because that's what an adult
+  can practise. The detail text went from 10 px slate-500 to 11 px slate-400 so it's easier to read.
+- No schema change.
+
+Verified in the browser (`saveState` stubbed, in-memory facts, 375×667): 7×8 (box 2, 4 misses) and 6×7 (3) show
+in that order, and 3×4 (2 misses) doesn't. Chips are 44 px tall and 54 px wide, with the accessible names above.
+The list is labelled by the row's text. Tapping 7×8 fills the inspector, scrolls it on screen and announces it.
+After 7×8 blooms it drops off. The row hides on the Sprint map and when nothing qualifies. Inspector lines were
+checked for a never-practised fact (8×6, whose turnaround is known: still "split 6 into 5 + 1"), a box 3 fact
+("missed 1 time") and a blooming one. No console errors. Not checked with a real screen reader (VoiceOver or
+TalkBack); only the accessibility tree and `#sr-live` text were checked.
+
+### Task 4: what was built (2026-11-28)
+
+- `reveal()`: every Sprint timeout says "Time's up!" (banner and announcement), even with part of an answer
+  typed. A wrong answer the child submits still says "Not quite!".
+- `getHint`: when a dot picture doesn't fit 10 rows × 12 columns, `plain` and `groupsOf` swap rows and
+  columns (the group axis flips, tones stay), and only return `none` when it doesn't fit either way. So 12×2,
+  11×5, 12×9, 11×4 and 11×1 now get the same picture and tones as 2×12, 5×11, 9×12, 4×11 and 1×11. Choice:
+  `split` (split-10) is unchanged. It already falls back to the area model, not `none`, and test 14 expects
+  12×7 to show the area model, so 11×7 is still an area model while 7×11 is dots. Test 34 covers the five pairs
+  (shape, tones, step tones in the picture) and that 12×7 / 12×12 are still area models and 5×14 is still `none`.
+
+Verified in the browser at 375×667, Hard N=12, with the hint open on 12×2, 11×5, 12×9, 11×4, 11×1, 2×12, 12×12
+and 11×7: the bottom of `#btn-submit` is at 647 of 667 every time, the drawer doesn't scroll, the steps are 16 px
+with the last at 20 px, and the toned steps match the dot colours. 12×2 has 8.5 px dots in 2 rows (indigo / amber);
+11×5 and 12×9 have 6 px dots under the steps. Sprint: typing "2" toward 25 and then timing out gives "Time's
+up! 5 × 5 = 25"; an empty timeout is the same; a submitted 8 for 3×3 gives "Not quite!". The pane was hidden, so
+`requestAnimationFrame` didn't run and the timer couldn't fire. `sprintTimeout()` was called directly (it's what
+the timer calls). `npm test` 35/35, CSS up to date.

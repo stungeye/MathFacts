@@ -66,6 +66,36 @@
       #hint-btn.hint-nudge { animation: none; box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.6); }
     }
 
+    /* Practice view fitted to the screen (fitPractice): the question card takes whatever height the
+       progress bars and keypad leave, so the keypad never drops below the bottom of the screen. */
+    @media (max-height: 700px) {
+      #keypad > button { padding-top: 0.5rem; padding-bottom: 0.5rem; }   /* still 50 px tall */
+    }
+    /* Compact card while the hint drawer or a banner is showing: the question shrinks to one line
+       ("7 × 8 = ?") so the steps and the picture get the room. Ids beat the Tailwind classes. */
+    #card-container .eq-equals { display: none; }
+    #card-container.compact { justify-content: flex-start; padding-bottom: 0.75rem; }
+    #card-container.compact #equation-box {
+      margin: 0; padding-top: 2.25rem;            /* clears the pill row and the 44 px 💡 button */
+      display: flex; align-items: center; justify-content: center; gap: 0.625rem; flex-shrink: 0;
+    }
+    #card-container.compact.no-hint-btn #equation-box { padding-top: 1rem; }   /* only the small pill */
+    #card-container.compact #eq-factors { font-size: 2.25rem; line-height: 2.5rem; gap: 0.5rem; }
+    #card-container.compact #eq-factors .eq-x { font-size: 1.875rem; }
+    #card-container.compact .eq-equals { display: inline; }
+    #card-container.compact #eq-answer { margin-top: 0; }
+    #card-container.compact #answer-display { height: 2.75rem; min-width: 5.5rem; padding: 0 0.75rem; font-size: 1.75rem; }
+    #card-container.compact #hint-nudge, #card-container.compact #checkin-note { display: none; }
+    #card-container.compact #correction-banner { margin-top: 0.5rem; flex-shrink: 0; }
+    #card-container.compact #hint-drawer { margin-top: 0.5rem; padding-top: 0.5rem; }
+    /* Picture beside the steps instead of under them (hintRoom), when that gives bigger dots. */
+    #hint-drawer.hint-side { flex-direction: row; align-items: center; justify-content: center; gap: 1rem; }
+    #hint-drawer.hint-side #hint-steps { margin-bottom: 0; text-align: left; }
+    /* Short screens: the progress bars step aside while the hint is open. */
+    @media (max-height: 760px) {
+      #view-practice.hint-open #practice-progress { display: none; }
+    }
+
     /* Mastery Map: sticky header row and column. The shadow covers the grid gap so cells
        scrolling underneath don't show through. */
     .hm-sticky {
@@ -444,6 +474,9 @@
     .invisible {
       visibility: hidden;
     }
+    .fixed {
+      position: fixed;
+    }
     .absolute {
       position: absolute;
     }
@@ -488,11 +521,17 @@
     .mb-1 {
       margin-bottom: 0.25rem;
     }
+    .mb-1\.5 {
+      margin-bottom: 0.375rem;
+    }
     .mb-2 {
       margin-bottom: 0.5rem;
     }
     .mb-3 {
       margin-bottom: 0.75rem;
+    }
+    .mr-1\.5 {
+      margin-right: 0.375rem;
     }
     .mt-0\.5 {
       margin-top: 0.125rem;
@@ -517,6 +556,9 @@
     }
     .inline-block {
       display: inline-block;
+    }
+    .inline {
+      display: inline;
     }
     .flex {
       display: flex;
@@ -563,6 +605,9 @@
     .max-h-\[60vh\] {
       max-height: 60vh;
     }
+    .min-h-0 {
+      min-height: 0px;
+    }
     .min-h-\[210px\] {
       min-height: 210px;
     }
@@ -574,6 +619,9 @@
     }
     .w-12 {
       width: 3rem;
+    }
+    .w-2\.5 {
+      width: 0.625rem;
     }
     .w-3 {
       width: 0.75rem;
@@ -612,6 +660,12 @@
     .flex-1 {
       flex: 1 1 0%;
     }
+    .flex-shrink {
+      flex-shrink: 1;
+    }
+    .shrink-0 {
+      flex-shrink: 0;
+    }
     .transform {
       transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
     }
@@ -625,6 +679,9 @@
     }
     .resize-none {
       resize: none;
+    }
+    .resize {
+      resize: both;
     }
     .grid-cols-1 {
       grid-template-columns: repeat(1, minmax(0, 1fr));
@@ -664,6 +721,11 @@
     }
     .gap-4 {
       gap: 1rem;
+    }
+    .space-y-0\.5 > :not([hidden]) ~ :not([hidden]) {
+      --tw-space-y-reverse: 0;
+      margin-top: calc(0.125rem * calc(1 - var(--tw-space-y-reverse)));
+      margin-bottom: calc(0.125rem * var(--tw-space-y-reverse));
     }
     .space-y-1 > :not([hidden]) ~ :not([hidden]) {
       --tw-space-y-reverse: 0;
@@ -1061,6 +1123,9 @@
     .pb-2 {
       padding-bottom: 0.5rem;
     }
+    .pt-0\.5 {
+      padding-top: 0.125rem;
+    }
     .pt-1 {
       padding-top: 0.25rem;
     }
@@ -1084,6 +1149,9 @@
     }
     .text-right {
       text-align: right;
+    }
+    .align-middle {
+      vertical-align: middle;
     }
     .font-mono {
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
@@ -1506,7 +1574,7 @@
     <section id="view-practice" class="flex-1 flex flex-col justify-between gap-3">
 
       <!-- Mastery Progress Bar -->
-      <div class="w-full">
+      <div id="practice-progress" class="w-full shrink-0">
         <div class="flex justify-between text-xs text-slate-400 mb-1 font-medium">
           <span id="mastery-label">Deck Mastery</span>
           <span id="mastery-stats" class="text-emerald-400 font-semibold">0 blooming</span>
@@ -1594,8 +1662,9 @@
         </div>
       </div>
 
-      <!-- Flashcard Arena (grows to fit its content; nothing is clipped) -->
-      <div id="card-container" class="relative flex-1 min-h-[210px] bg-slate-900/90 border border-slate-800 rounded-3xl p-5 flex flex-col items-center justify-center shadow-xl">
+      <!-- Flashcard Arena. fitPractice() sizes the practice view to the screen and the card takes what is
+           left; the hint drawer scrolls inside it as a last resort (steps first, so they stay in view). -->
+      <div id="card-container" class="relative flex-1 min-h-0 overflow-y-auto bg-slate-900/90 border border-slate-800 rounded-3xl p-5 flex flex-col items-center justify-center shadow-xl">
 
         <!-- Countdown Timer Bar (Active in Sprint Tier) -->
         <div id="sprint-timer-track" class="hidden absolute top-0 left-0 right-0 h-1.5 bg-slate-800 overflow-hidden rounded-t-3xl">
@@ -1624,14 +1693,16 @@
         <div id="equation-box" class="text-center my-auto pt-10">
           <!-- Shown once, on the first question of a session that starts with check-ins due -->
           <p id="checkin-note" class="hidden mb-2 text-xs font-semibold text-amber-300"></p>
-          <div class="font-display text-5xl sm:text-6xl font-bold tracking-tight text-white flex items-center justify-center gap-3">
+          <div id="eq-factors" class="font-display text-5xl sm:text-6xl font-bold tracking-tight text-white flex items-center justify-center gap-3">
             <span id="factor-a">7</span>
-            <span class="text-indigo-400 text-4xl">×</span>
+            <span class="eq-x text-indigo-400 text-4xl">×</span>
             <span id="factor-b">8</span>
+            <!-- Shown only in the compact one-line layout -->
+            <span class="eq-equals text-indigo-400" aria-hidden="true">=</span>
           </div>
 
           <!-- Answer Input Display -->
-          <div class="mt-4 flex items-center justify-center">
+          <div id="eq-answer" class="mt-4 flex items-center justify-center">
             <div id="answer-display" class="min-w-[120px] h-14 px-5 rounded-2xl bg-slate-950 border-2 border-indigo-500/50 flex items-center justify-center font-display text-3xl font-bold text-white tracking-wider shadow-inner">
               <span id="answer-text" class="text-slate-500">?</span>
             </div>
@@ -1641,19 +1712,20 @@
         </div>
 
         <!-- Gentle Growth-Mindset Correction / Timeout Banner -->
-        <div id="correction-banner" class="hidden w-full mt-3 py-2.5 px-3 rounded-xl bg-sky-500/15 border border-sky-400/30 text-center animate-pop">
-          <p id="correction-message" class="text-xs text-sky-100 font-medium"></p>
+        <div id="correction-banner" class="hidden w-full mt-3 py-2 px-3 rounded-xl bg-sky-500/15 border border-sky-400/30 text-center animate-pop">
+          <p id="correction-message" class="text-base leading-snug text-sky-100 font-medium"></p>
         </div>
 
-        <!-- Visual Array / Pedagogical Hint Drawer (opened by the hint button, or under the banner after a Learn miss) -->
-        <div id="hint-drawer" class="hidden w-full mt-3 pt-3 border-t border-slate-800/80 text-center animate-pop">
-          <p id="hint-strategy-text" class="text-xs text-slate-300 mb-2 font-medium"></p>
-          <div id="dot-grid-container" class="flex flex-col items-center justify-center"></div>
+        <!-- Visual Array / Pedagogical Hint Drawer (opened by the hint button, or under the banner after a Learn miss).
+             The steps come first and keep their size; the dot picture is sized to the room left under them. -->
+        <div id="hint-drawer" class="hidden w-full flex-1 min-h-0 overflow-y-auto mt-3 pt-3 border-t border-slate-800/80 text-center animate-pop flex flex-col">
+          <ol id="hint-steps" class="shrink-0 mb-2 space-y-0.5"></ol>
+          <div id="dot-grid-container" class="shrink-0 my-auto flex flex-col items-center"></div>
         </div>
       </div>
 
       <!-- Custom Mobile Touch Numpad -->
-      <div class="grid grid-cols-3 gap-2 pt-1 pb-2">
+      <div id="keypad" class="shrink-0 grid grid-cols-3 gap-2 pt-1 pb-2">
         <button data-key="1" class="num-btn py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">1</button>
         <button data-key="2" class="num-btn py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">2</button>
         <button data-key="3" class="num-btn py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:bg-indigo-600 border border-slate-800 font-display text-2xl font-semibold text-white shadow-sm transition active:scale-95">3</button>
@@ -1697,6 +1769,13 @@
         <!-- Legend -->
         <div id="heatmap-legend" class="flex flex-wrap items-center gap-3 text-[11px] text-slate-300 mb-3"></div>
 
+        <!-- Tricky facts, for grown-ups (Learn view only): the facts missed most, to practise together
+             away from the screen. Hidden when none qualify, so a child never sees an empty list. -->
+        <div id="tricky-facts" class="hidden mb-3">
+          <p id="tricky-label" class="text-[11px] text-slate-400 mb-1.5">For grown-ups: tricky facts to practise together</p>
+          <ul id="tricky-list" aria-labelledby="tricky-label" class="flex flex-wrap gap-2"></ul>
+        </div>
+
         <!-- Dynamic Multiplication Matrix (scrolls both ways; header row and column stay put) -->
         <div id="heatmap-scroll" class="w-full overflow-auto max-h-[60vh] rounded-xl border border-slate-800 bg-slate-950">
           <div id="heatmap-grid" class="grid gap-1 mx-auto p-2 w-max min-w-full"></div>
@@ -1707,7 +1786,7 @@
           <div id="inspector-title" class="font-display font-bold text-base text-white">Select a tile</div>
           <div id="inspector-meta" class="text-xs text-slate-400">Tap any square in the grid above</div>
           <!-- Leitner box numbers, for grown-ups only -->
-          <div id="inspector-detail" class="hidden mt-1 text-[10px] text-slate-500"></div>
+          <div id="inspector-detail" class="hidden mt-1 text-[11px] text-slate-400"></div>
         </div>
       </div>
     </section>
@@ -1910,6 +1989,9 @@
       // Smallest factor practised, in both modes (a grown-up setting: Modes → Start at, saved as
       // state.minN). 2 leaves out the ×1 facts, 3 also the ×2 facts. Facts below it stay in the save.
       MIN_FACTOR: { DEFAULT: 1, MIN: 1, MAX: 5 },
+      // Mastery Map "Tricky facts" row (for grown-ups): facts missed at least MIN_MISSES times in Learn
+      // and not Blooming, most misses first, at most MAX of them.
+      TRICKY: { MIN_MISSES: 3, MAX: 5 },
     };
     /* CONFIG:END */
 
@@ -2373,20 +2455,31 @@
       }
 
       // ---------- Hints ----------
-      function getHint(state, a, b) {
+      // `turnaround: false` leaves out "Turn it around!" and gives the fact's own strategy (for grown-ups).
+      function getHint(state, a, b, { turnaround = true } = {}) {
         const has = (v) => a === v || b === v;
         const other = (v) => (a === v ? b : a);
         const axisOf = (v) => (a === v ? 'row' : 'col');
         const fits = (rows, cols) => rows <= 10 && cols <= 12;
-        const plain = () => (fits(a, b)
-          ? { type: 'dots', rows: a, cols: b, groups: [{ from: 0, to: a, axis: 'row', tone: 'a' }] }
-          : { type: 'none' });
+        const flip = (axis) => (axis === 'row' ? 'col' : 'row');
+        // The dot grid holds 10 rows × 12 columns. When the picture doesn't fit that way round
+        // (12 × 2, 11 × 5), it is drawn turned a quarter: rows and columns swap, groups keep their tones.
+        const plain = () => {
+          if (fits(a, b)) return { type: 'dots', rows: a, cols: b, groups: [{ from: 0, to: a, axis: 'row', tone: 'a' }] };
+          if (fits(b, a)) return { type: 'dots', rows: b, cols: a, groups: [{ from: 0, to: b, axis: 'row', tone: 'a' }] };
+          return { type: 'none' };
+        };
         // `tones.length` groups of one row/column each along `axis`; each group holds n dots.
-        const groupsOf = (axis, n, tones) => {
+        const groupsOf = (axis0, n, tones) => {
           const count = tones.length;
-          const rows = axis === 'row' ? count : n;
-          const cols = axis === 'row' ? n : count;
-          if (!fits(rows, cols)) return { type: 'none' };
+          let axis = axis0;
+          let rows = axis === 'row' ? count : n;
+          let cols = axis === 'row' ? n : count;
+          if (!fits(rows, cols)) {
+            if (!fits(cols, rows)) return { type: 'none' };
+            [rows, cols] = [cols, rows];
+            axis = flip(axis);
+          }
           return { type: 'dots', rows, cols, groups: tones.map((tone, i) => ({ from: i, to: i + 1, axis, tone })) };
         };
         const repeat = (tone, n) => Array(n).fill(tone);
@@ -2401,59 +2494,80 @@
           return { type: 'area', parts };
         };
 
-        if (a !== b && getFact(state, b, a).box >= 3) {
-          return { strategy: 'turnaround',
-            text: `Turn it around! ${a} × ${b} is the same as ${b} × ${a}, and you already know ${b} × ${a}.`, visual: plain() };
+        // `text` is the strategy as one sentence (screen-reader announcements). `steps` is the same strategy
+        // one line each, as shown on screen; the last step is the one with the "?". A step's optional `tone`
+        // ('a' / 'b') is the colour of the dot group or area part it talks about. `summary` names the strategy
+        // in a few plain words for grown-ups ("split 7 into 5 + 2"); it never holds the answer.
+        const step = (text, tone) => (tone ? { text, tone } : { text });
+
+        if (turnaround && a !== b && getFact(state, b, a).box >= 3) {
+          return { strategy: 'turnaround', summary: `turn it around: ${b} × ${a} is the same`,
+            text: `Turn it around! ${a} × ${b} is the same as ${b} × ${a}, and you already know ${b} × ${a}.`,
+            steps: [step('Turn it around!'), step(`You already know ${b} × ${a}`), step(`${a} × ${b} = ${b} × ${a} = ?`)],
+            visual: plain() };
         }
         if (has(1)) {
           const n = other(1);
-          return { strategy: 'ones', text: `1 group of ${n} is just ${n}.`, visual: plain() };
+          return { strategy: 'ones', summary: `1 group of ${n} is just ${n}`, text: `1 group of ${n} is just ${n}.`,
+            steps: [step(`1 group of ${n} is just ${n}`), step(`${a} × ${b} = ?`)], visual: plain() };
         }
         if (has(10)) {
           const n = other(10);
           // Place value, not "add a zero" (that rule breaks later, e.g. 0.7 × 10).
-          return { strategy: 'tens', text: `Times 10: ${n} tens make ?`, visual: plain() };
+          return { strategy: 'tens', summary: `count ${n} tens`, text: `Times 10: ${n} tens make ?`,
+            steps: [step('Times 10'), step(`${n} tens make ?`)], visual: plain() };
         }
         if (has(2)) {
           const n = other(2);
-          return { strategy: 'double', text: `Double ${n}: ${n} + ${n} = ?`,
+          return { strategy: 'double', summary: `double ${n}`, text: `Double ${n}: ${n} + ${n} = ?`,
+            steps: [step(`Double ${n}`), step(`${n} + ${n} = ?`)],
             visual: groupsOf(axisOf(2), n, ['a', 'b']) };
         }
         if (has(5)) {
           const n = other(5);
-          return { strategy: 'fives', text: `Fives: ${n} × 10 = ${10 * n}. Half of ${10 * n} is ?`,
+          return { strategy: 'fives', summary: `half of ${n} × 10`, text: `Fives: ${n} × 10 = ${10 * n}. Half of ${10 * n} is ?`,
+            steps: [step(`${n} × 10 = ${10 * n}`), step(`5 × ${n} is half of that`, 'a'), step(`Half of ${10 * n} = ?`)],
             visual: groupsOf(axisOf(5), n, [...repeat('a', 5), ...repeat('faded', 5)]) };
         }
         if (has(9)) {
           const n = other(9);
-          return { strategy: 'nines',
+          return { strategy: 'nines', summary: `${n} × 10, take away one ${n}`,
             text: `Nines: ${n} × 10 = ${10 * n}, then take away one ${n}: ${10 * n} − ${n} = ?`,
+            steps: [step(`${n} × 10 = ${10 * n}`), step(`Take away one ${n}`), step(`${10 * n} − ${n} = ?`)],
             visual: groupsOf(axisOf(9), n, [...repeat('a', 9), 'faded']) };
         }
         if (has(4)) {
           const n = other(4);
-          return { strategy: 'double-double',
+          return { strategy: 'double-double', summary: `double ${n}, then double again`,
             text: `Double, then double again: ${n} + ${n} = ${2 * n}, then ${2 * n} + ${2 * n} = ?`,
+            steps: [step(`Double ${n}: ${n} + ${n} = ${2 * n}`, 'a'), step(`Two more groups: ${n} + ${n} = ${2 * n}`, 'b'),
+              step(`${2 * n} + ${2 * n} = ?`)],
             visual: groupsOf(axisOf(4), n, ['a', 'a', 'b', 'b']) };
         }
         if (has(3)) {
           const n = other(3);
-          return { strategy: 'double-plus',
+          return { strategy: 'double-plus', summary: `double ${n}, plus one more ${n}`,
             text: `Double, plus one more group: ${n} + ${n} = ${2 * n}, then ${2 * n} + ${n} = ?`,
+            steps: [step(`Double ${n}: ${n} + ${n} = ${2 * n}`, 'a'), step(`One more group of ${n}`, 'b'),
+              step(`${2 * n} + ${n} = ?`)],
             visual: groupsOf(axisOf(3), n, ['a', 'a', 'b']) };
         }
         if (Math.max(a, b) >= 11) {
           const splitFirst = a >= 11;          // also covers "both ≥ 11: split the first factor"
           const L = splitFirst ? a : b, s = splitFirst ? b : a, r = L - 10;
-          return { strategy: 'split10',
+          return { strategy: 'split10', summary: `split ${L} into 10 + ${r}`,
             text: `Split ${L} into 10 + ${r}: 10 × ${s} = ${10 * s} and ${r} × ${s} = ${r * s}. Add them: ${10 * s} + ${r * s} = ?`,
+            steps: [step(`Split ${L} into 10 + ${r}`), step(`10 × ${s} = ${10 * s}`, 'a'), step(`${r} × ${s} = ${r * s}`, 'b'),
+              step(`${10 * s} + ${r * s} = ?`)],
             visual: split(splitFirst, 10, [{ label: `10 × ${s}`, value: 10 * s }, { label: `${r} × ${s}`, value: r * s }]) };
         }
         // Both factors are 6–8: split the one closer to 5 (ties: the first factor).
         const splitFirst = (a - 5) <= (b - 5);
         const f = splitFirst ? a : b, g = splitFirst ? b : a, r = f - 5;
-        return { strategy: 'split5',
+        return { strategy: 'split5', summary: `split ${f} into 5 + ${r}`,
           text: `Split ${f} into 5 + ${r}: 5 × ${g} = ${5 * g} and ${r} × ${g} = ${r * g}. Add them: ${5 * g} + ${r * g} = ?`,
+          steps: [step(`Split ${f} into 5 + ${r}`), step(`5 × ${g} = ${5 * g}`, 'a'), step(`${r} × ${g} = ${r * g}`, 'b'),
+            step(`${5 * g} + ${r * g} = ?`)],
           visual: split(splitFirst, 5, [{ label: `5 × ${g}`, value: 5 * g }, { label: `${r} × ${g}`, value: r * g }]) };
       }
 
@@ -2475,12 +2589,27 @@
         return { total: all.length, mastered, instant, unlocked: mastered, workingSet, growing, dueNow, checkInsDue };
       }
 
+      // ---------- For grown-ups ----------
+      // Learn misses so far: attempts − correct (Sprint answers don't count here).
+      const missesOf = (fact) => Math.max(0, fact.attempts - fact.correct);
+      // "Tricky facts" for the Mastery Map: facts in range missed at least TRICKY.MIN_MISSES times and not
+      // Blooming, most misses first (ties: fewer attempts, i.e. lower accuracy, then table order), at most TRICKY.MAX.
+      function trickyFacts(state, max) {
+        const T = CONFIG.TRICKY;
+        return allInRange(state, max)
+          .filter(({ fact }) => missesOf(fact) >= T.MIN_MISSES && learnStage(fact.box) !== 'blooming')
+          .map(({ a, b, fact }) => ({ a, b, misses: missesOf(fact), attempts: fact.attempts }))
+          .sort((x, y) => y.misses - x.misses || x.attempts - y.attempts)
+          .slice(0, T.MAX)
+          .map(({ a, b, misses }) => ({ a, b, misses }));
+      }
+
       return {
         createEmptyState, migrate, rollToday, getFact, isDue, selectNextFact, applyLearnAnswer,
         sprintUnlocked, selectNextSprintFact, applySprintAnswer, getHint, masteryCounts, localDateKey, factKey,
         localMidnightPlusDays, currentDayStreak, introRank, dailyTarget, minFactor,
         newSprintRound, recordSprintRound, finishSprintRound, learnStage, sprintStage,
-        exportSave, importSave,
+        exportSave, importSave, missesOf, trickyFacts,
       };
     })();
     /* ENGINE:END */
@@ -3084,7 +3213,8 @@
       cancelPending();
       const { a, b } = ui.current;
       const p = a * b;
-      const timeUp = timedOut && ui.input.length === 0;
+      // Every timeout is "Time's up!", even with part of an answer typed: the engine records a timeout, not a miss.
+      const timeUp = timedOut;
       ui.phase = 'revealing';
       ui.banner = `${timeUp ? "Time's up!" : 'Not quite!'} ${a} × ${b} = <span class="font-bold text-white">${p}</span>`;
       sfx.playError();
@@ -3125,6 +3255,7 @@
           ? 'nav-tab flex flex-col items-center justify-center py-1.5 rounded-xl bg-indigo-500/15 text-indigo-400 font-semibold transition'
           : 'nav-tab flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-slate-200 font-semibold transition';
       });
+      fitPractice();
     }
 
     function switchTab(tab) {
@@ -3305,6 +3436,33 @@
         : `Today's goal: ${done} of ${goal} questions answered`);
     }
 
+    // Fits the practice view to the screen while a question is showing, so the keypad (Check included)
+    // never sits below the bottom edge: the question card gets the height that is left. When the bottom
+    // nav fits too with a roomy card, it stays on screen; on short phones the nav goes just below the fold
+    // (as before) and the card gets that space. Idle cards (gate, summary, done, locked) keep their
+    // natural height. Called on every practice render and on resize.
+    const CARD_ROOMY = 240;   // px of card needed before the nav is kept on screen
+    const CARD_MIN = 200;     // px the card never shrinks below (very short screens scroll instead)
+    const MAIN_PAD_Y = 24;    // <main>'s py-3
+    const PRACTICE_GAP = 12;  // #view-practice's gap-3
+    function fitPractice() {
+      const view = $('view-practice');
+      if (ui.view !== 'practice' || $('card-container').classList.contains('hidden')) {
+        view.style.height = view.style.flex = '';
+        return;
+      }
+      const progress = $('practice-progress');
+      if (progress.offsetHeight) ui.progressH = progress.offsetHeight;   // remembered while it steps aside
+      const fixed = $('keypad').offsetHeight + (ui.progressH || 54) + 2 * PRACTICE_GAP;
+      // Exact (fractional) heights, rounded down at the end, so the nav never overhangs by a fraction of a pixel.
+      const heightOf = (sel) => document.querySelector(sel).getBoundingClientRect().height;
+      const room = window.innerHeight - heightOf('body > header') - MAIN_PAD_Y;
+      const withNav = room - heightOf('body > nav');
+      const h = withNav - fixed >= CARD_ROOMY ? withNav : Math.max(room, fixed + CARD_MIN);
+      view.style.flex = '0 0 auto';
+      view.style.height = `${Math.floor(h)}px`;
+    }
+
     function renderPractice() {
       const c = renderHeader();
       const which = ui.phase === 'idle' && ui.idleCard ? ui.idleCard : 'question';
@@ -3313,6 +3471,7 @@
       $('sprint-locked-card').classList.toggle('hidden', which !== 'locked');
       $('daily-done-card').classList.toggle('hidden', which !== 'done');
       $('sprint-summary-card').classList.toggle('hidden', which !== 'summary');
+      fitPractice();
 
       if (which === 'locked') {
         const ready = Math.min(c.unlocked, CONFIG.SPRINT_MIN_POOL);
@@ -3399,21 +3558,82 @@
       boxEl.className = `${ANSWER_BASE} ${look}`;
     }
 
+    // Also sets the compact card layout: one-line question while the drawer or a banner is showing.
     function renderHint() {
       const drawer = $('hint-drawer');
-      if (!ui.hintOpen || !ui.current || state.tier !== 'learn') {
+      const card = $('card-container');
+      const open = !!(ui.hintOpen && ui.current && state.tier === 'learn');
+      card.classList.toggle('compact', open || !!ui.banner);
+      card.classList.toggle('no-hint-btn', $('hint-btn').classList.contains('hidden'));
+      $('view-practice').classList.toggle('hint-open', open);
+      if (!open) {
         drawer.classList.add('hidden');
         return;
       }
       const hint = Engine.getHint(state, ui.current.a, ui.current.b);
-      $('hint-strategy-text').textContent = hintText(hint);
-      renderHintVisual($('dot-grid-container'), hint.visual);
+      const list = $('hint-steps');
+      renderHintSteps(list, hint.steps);
       drawer.classList.remove('hidden');
+      const grid = $('dot-grid-container');
+      grid.innerHTML = '';
+      const room = hintRoom(drawer, list, hint.visual);
+      grid.style.width = room.side ? `${room.w}px` : '';   // beside the steps, the area model needs a set width
+      renderHintVisual(grid, hint.visual, room);
     }
 
-    // The strategy text; once the answer is out (after a miss, or after answering), its final "?" becomes the answer.
+    // The room for the hint picture. The drawer's height is set by the fitted card. The picture goes under
+    // the steps; if its dots would come out smaller than 6 px there, and beside the steps they'd be bigger,
+    // it goes beside them instead (short phones after a miss, when the banner takes room too).
+    function hintRoom(drawer, list, visual) {
+      const padTop = parseFloat(getComputedStyle(drawer).paddingTop);
+      drawer.classList.remove('hint-side');
+      const below = {
+        w: drawer.clientWidth,
+        h: drawer.clientHeight - padTop - list.offsetHeight - parseFloat(getComputedStyle(list).marginBottom) - 2,
+      };   // 2 px for rounding
+      if (visual.type === 'none') return below;
+      const stacked = visual.type === 'dots' ? dotSizeFor(visual, below) : below.h;
+      if (visual.type === 'dots' ? stacked >= 6 : stacked >= AREA_MIN_H) return below;
+      drawer.classList.add('hint-side');
+      const beside = { w: drawer.clientWidth - list.offsetWidth - 16, h: drawer.clientHeight - padTop - 2, side: true };
+      const better = visual.type === 'dots'
+        ? dotSizeFor(visual, beside) > stacked
+        : beside.w >= AREA_MIN_W && beside.h > stacked;
+      if (better) return beside;
+      drawer.classList.remove('hint-side');
+      return below;
+    }
+
+    // Once the answer is out (after a miss, or after answering), the final "?" becomes the answer.
+    const withAnswer = (text) => (ui.phase === 'answering' ? text : text.replace(/\?$/, String(productOf(ui.current))));
+
+    // The strategy as one sentence, for screen-reader announcements.
     function hintText(hint = Engine.getHint(state, ui.current.a, ui.current.b)) {
-      return ui.phase === 'answering' ? hint.text : hint.text.replace(/\?$/, String(productOf(ui.current)));
+      return withAnswer(hint.text);
+    }
+
+    // One step per line, 16 px and up, in the display font. A step's colour (and its little dot) is the
+    // colour of the dot group it talks about; the last line, with the "?", is the biggest.
+    const STEP_TONE_TEXT = { a: 'text-indigo-300', b: 'text-amber-300' };
+    function renderHintSteps(list, steps) {
+      list.innerHTML = '';
+      steps.forEach((st, i) => {
+        const li = document.createElement('li');
+        if (i === steps.length - 1) {
+          li.className = 'font-display text-xl font-bold leading-tight text-white pt-0.5';
+          li.textContent = withAnswer(st.text);
+        } else {
+          li.className = `font-display text-base font-semibold leading-tight ${STEP_TONE_TEXT[st.tone] || 'text-slate-200'}`;
+          if (st.tone) {
+            const dot = document.createElement('span');
+            dot.className = `inline-block w-2.5 h-2.5 mr-1.5 rounded-full align-middle ${TONE_CLASS[st.tone]}`;
+            dot.setAttribute('aria-hidden', 'true');
+            li.appendChild(dot);
+          }
+          li.appendChild(document.createTextNode(st.text));
+        }
+        list.appendChild(li);
+      });
     }
 
     // Daily-done card: no zeros. Day 1 talks about facts growing until tomorrow's check-in.
@@ -3488,20 +3708,40 @@
 
     const TONE_CLASS = { a: 'bg-indigo-400', b: 'bg-amber-400', faded: 'bg-slate-600 opacity-40' };
 
-    // Draws the engine's hint visual. Nothing is clipped: the card grows to fit.
-    function renderHintVisual(container, visual) {
+    // Draws the engine's hint visual. `room` ({ w, h } in px, optional) is the space it may take: dots are
+    // sized to fit it, from 10 px down to 3 px. Without room (or when even 3 px dots don't fit) the drawer
+    // scrolls; the steps above stay in view.
+    const DOT_MAX = 10, DOT_MIN = 3;
+    const AREA_MIN_H = 40, AREA_MIN_W = 120;   // area model: two parts of at least 3.5rem each
+    const dotGap = (size) => Math.max(2, Math.round(size / 2));
+    const dotTones = ({ rows, cols, groups }) => {
+      const tones = new Array(groups[0].axis === 'row' ? rows : cols).fill('a');
+      groups.forEach((g) => { for (let i = g.from; i < g.to; i++) tones[i] = g.tone; });
+      return tones;
+    };
+    // The biggest dot size whose grid fits `room` (default sizes without one).
+    function dotSizeFor(visual, room) {
+      const { rows, cols, groups } = visual;
+      if (!room || !(room.h > 0) || !(room.w > 0)) return rows <= 8 ? 8 : 6;
+      const axis = groups[0].axis;
+      const changes = dotTones(visual).filter((t, i, all) => i > 0 && t !== all[i - 1]).length;
+      // n dots in a line, plus the extra space at each colour change.
+      const span = (n, s, seps) => n * s + (n - 1) * dotGap(s) + seps * (dotGap(s) + 3);
+      let size = DOT_MAX;
+      while (size > DOT_MIN && (span(rows, size, axis === 'row' ? changes : 0) > room.h
+        || span(cols, size, axis === 'col' ? changes : 0) > room.w)) size--;
+      return size;
+    }
+    function renderHintVisual(container, visual, room) {
       container.innerHTML = '';
       container.removeAttribute('role');
       container.removeAttribute('aria-label');
       if (visual.type === 'dots') {
         const { rows, cols, groups } = visual;
-        const small = rows <= 8;
-        const size = small ? 8 : 6;
-        const gap = small ? 4 : 3;
         const axis = groups[0].axis;
-        const len = axis === 'row' ? rows : cols;
-        const tones = new Array(len).fill('a');
-        groups.forEach((g) => { for (let i = g.from; i < g.to; i++) tones[i] = g.tone; });
+        const tones = dotTones(visual);
+        const size = dotSizeFor(visual, room);
+        const gap = dotGap(size);
         // Extra space where the colour changes, so the parts read as separate groups.
         const extra = (i) => (i > 0 && tones[i] !== tones[i - 1] ? gap + 3 : 0);
         container.setAttribute('role', 'img');
@@ -3523,6 +3763,7 @@
         // A rectangle split into two labelled parts, widths in proportion to the split.
         const box = document.createElement('div');
         box.className = 'flex w-full max-w-xs h-14 rounded-lg overflow-hidden border border-slate-700';
+        if (room && room.h > 0) box.style.height = `${Math.max(AREA_MIN_H, Math.min(56, Math.floor(room.h)))}px`;
         visual.parts.forEach((part, i) => {
           const el = document.createElement('div');
           el.className = `${i === 0 ? 'bg-indigo-400' : 'bg-amber-400'} text-slate-950 flex flex-col items-center justify-center leading-tight`;
@@ -3592,6 +3833,7 @@
         ? 'Facts join Sprint once they are 🌸 Blooming in Learn. Tap a square to see how fast you are.'
         : 'Tap any square to see how well you know it.';
       $('heatmap-legend').innerHTML = sprintMap ? LEGEND_SPRINT : LEGEND_LEARN;
+      renderTricky(sprintMap ? [] : Engine.trickyFacts(state, max));
 
       const grid = $('heatmap-grid');
       grid.innerHTML = '';
@@ -3624,6 +3866,31 @@
         }
       }
       resetInspector();
+    }
+
+    const timesText = (n) => `${n} time${n === 1 ? '' : 's'}`;
+
+    // The grown-up "Tricky facts" row: one chip per fact, each opening it in the inspector.
+    function renderTricky(tricky) {
+      const list = $('tricky-list');
+      list.innerHTML = '';
+      $('tricky-facts').classList.toggle('hidden', tricky.length === 0);
+      for (const { a, b, misses } of tricky) {
+        const li = document.createElement('li');
+        const chip = document.createElement('button');
+        chip.className = 'min-h-[44px] px-3 rounded-xl border border-slate-700 bg-slate-800 text-white font-display font-bold text-sm transition active:scale-95';
+        chip.textContent = `${a} × ${b}`;
+        chip.setAttribute('aria-label', `${a} times ${b}, missed ${timesText(misses)}`);
+        chip.addEventListener('click', () => {
+          inspectCell(a, b);
+          $('cell-inspector').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          // The inspector isn't a live region (grid taps would chatter), so read this one out.
+          announce(['inspector-title', 'inspector-meta', 'inspector-detail']
+            .map((id) => $(id).textContent).filter(Boolean).join('. '));
+        });
+        li.appendChild(chip);
+        list.appendChild(li);
+      }
     }
 
     function resetInspector() {
@@ -3668,15 +3935,21 @@
         return;
       }
       const s = stageOf(f);
+      // The fact's own strategy, even when the child is offered "Turn it around!": it's what to practise.
+      const strategy = `Strategy: ${Engine.getHint(state, a, b, { turnaround: false }).summary}`;
       if (f.attempts === 0 && f.box === 0) {
         meta.textContent = `${label(s)} • Not practised yet`;
-        setDetail(detail, '');
+        setDetail(detail, `For grown-ups: ${strategy}`);
       } else {
         const parts = [label(s)];
         if (f.attempts > 0) parts.push(`${Math.round((f.correct / f.attempts) * 100)}% accuracy`);
         if (f.box > 0) parts.push(nextCheckText(f, appNow()));
         meta.textContent = parts.join(' • ');
-        setDetail(detail, `For grown-ups: Learn box ${f.box} of 5`);
+        const misses = Engine.missesOf(f);
+        const adult = [`Learn box ${f.box} of 5`];
+        if (misses > 0) adult.push(`missed ${timesText(misses)}`);
+        adult.push(strategy);
+        setDetail(detail, `For grown-ups: ${adult.join(' • ')}`);
       }
     }
 
@@ -3838,6 +4111,19 @@
       });
       $('btn-backspace').addEventListener('click', onBackspace);
       $('btn-submit').addEventListener('click', onEnter);
+
+      // Screen size changes (rotation, a mobile browser's toolbars): refit the practice view and the hint picture.
+      let refitQueued = false;
+      window.addEventListener('resize', () => {
+        if (refitQueued) return;
+        refitQueued = true;
+        requestAnimationFrame(() => {
+          refitQueued = false;
+          if (ui.view !== 'practice') return;
+          fitPractice();
+          if (ui.current) renderHint();
+        });
+      });
 
       // Physical keyboard
       window.addEventListener('keydown', (e) => {
