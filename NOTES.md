@@ -1,6 +1,6 @@
 # Working notes
 
-Source review: `REVIEW-2026-11-28.md` (line refs as of `9cce121`).
+Source review: `archive/REVIEW-2026-11-28.md` (line refs as of `9cce121`).
 
 ## Decisions (2026-11-28)
 
@@ -58,19 +58,22 @@ Verified: `npm test` 28/28, CSS `--check` up to date, browser: manifest and all 
 Start at 2 → "Easy (2–9)", 64 facts, map 2–9, first question 2×3, setting persists. Not checked: real
 install on Android/iOS (needs the HTTPS deploy).
 
-## 2026-11-28 (later): index.html review → REVIEW-HANDOFF.md
+## 2026-11-28 (later): index.html review → archive/REVIEW-HANDOFF.md
 
-Plan for the next sessions lives in `REVIEW-HANDOFF.md` (Tasks 1–4). Decision: the original Task 2 (finish the
+Plan for the next sessions lives in `archive/REVIEW-HANDOFF.md` (Tasks 1–4). Decision: the original Task 2 (finish the
 hint after a Learn miss, `describeMiss`) was dropped. The new Task 2 is turnaround spacing: never ask a fact's
 turnaround straight after it, and hold a new turnaround until its partner reaches box 3. It's on purpose today
 (`selectNextFact` prefers the turnaround as the next new fact), but it lets an echoed answer score as `known`.
 
 | Task | Status |
 | --- | --- |
-| 1. Keypad on screen, hints as steps | **done** (not committed) |
-| 2. Turnaround spacing | **done**, committed in ab65ace |
-| 3. Tricky facts on the map | **done** (not committed) |
-| 4. Two feedback fixes | **done** (not committed) |
+| 1. Keypad on screen, hints as steps | **done**, committed in e92dd06, pushed |
+| 2. Turnaround spacing | **done**, committed in ab65ace, pushed |
+| 3. Tricky facts on the map | **done**, committed in e92dd06, pushed |
+| 4. Two feedback fixes | **done**, committed in e92dd06, pushed |
+
+Not yet tried: a real screen reader (VoiceOver / TalkBack), real phones and rotation, the Sprint timer
+firing on its own (the timeout was triggered by calling `sprintTimeout()` directly).
 
 ### Task 2: what was built (engine only)
 
